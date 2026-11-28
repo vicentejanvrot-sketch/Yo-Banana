@@ -93,10 +93,21 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
           </Panel>
           <AccountsPanel />
           <SayHint style={{ marginTop: 26, fontSize: T.body }}>{t.openSettingsHint}</SayHint>
+          <HText style={{ marginTop: 14, fontSize: T.tiny, color: C.dimLine }}>{versionLabel()}</HText>
         </View>
       </ScrollView>
     </View>
   );
+}
+
+/** "Version 0.3.0 · update Nov 28, 4:57 PM": shows which over-the-air update is running. */
+function versionLabel() {
+  let Updates: any = null;
+  try { Updates = require('expo-updates'); } catch {}
+  const v = Updates?.runtimeVersion ?? '';
+  const at: Date | null = Updates && !Updates.isEmbeddedLaunch ? Updates.createdAt : null;
+  const when = at ? at.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'built-in';
+  return `Version ${v} · update ${when}`;
 }
 
 /**
