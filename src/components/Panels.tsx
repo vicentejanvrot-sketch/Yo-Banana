@@ -6,6 +6,7 @@ import { HText, Panel, Label, SayHint, Divider } from './Primitives';
 import { Icon, IconName } from './Icon';
 import { useAccounts, TravelRow } from '../accounts/Accounts';
 import { useSettings } from '../settings/Settings';
+import { PostPlayer } from './PostPlayer';
 
 const TABS: { icon: IconName; label: string; color: string }[] = [
   { icon: 'globe', label: 'Browser', color: C.cyan },
@@ -141,6 +142,22 @@ export function FeedsPanel(_: { reading?: boolean }) {
   if (!acc?.ready) body = <PanelNote text={t.loading} />;
   else if (!acc.email.feeds) body = <PanelNote text={t.connectFeeds} color={C.yellow} />;
   else if (!d) body = <PanelNote text={s?.loading ? t.loading : s?.error ? t.offline : t.feedsEmpty} />;
+  else if (acc.playing && d.posts[acc.feedSel]) {
+    const it = d.posts[acc.feedSel];
+    const pm = PLATFORM[it.platform] ?? { short: it.platform.slice(0, 2).toUpperCase(), color: C.cyan };
+    body = (
+      <>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+          <HText style={{ fontSize: 22, fontWeight: '800', color: C.yellow, marginRight: 10 }}>{acc.feedSel + 1}</HText>
+          <HText style={{ fontSize: 18, fontWeight: '800', color: pm.color, marginRight: 10 }}>{pm.short}</HText>
+          <HText numberOfLines={1} style={{ flex: 1, fontSize: 22, fontWeight: '700', color: pm.color }}>{it.who}</HText>
+          <HText style={{ fontSize: 17, color: C.cyan }}>{ago(it.publishedAt)}</HText>
+        </View>
+        <PostPlayer post={it} height={660} noViewer={t.noViewer} />
+        {it.summary ? <HText numberOfLines={3} style={{ fontSize: 20, lineHeight: 28, marginTop: 12 }}>{it.summary}</HText> : null}
+      </>
+    );
+  }
   else body = (
     <>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -172,7 +189,7 @@ export function FeedsPanel(_: { reading?: boolean }) {
       }) : <PanelNote text={t.feedsEmpty} />}
     </>
   );
-  return <SidePanel color={C.yellow} tab="My Feeds" footer={t.feedsHint}>{body}</SidePanel>;
+  return <SidePanel color={C.yellow} tab="My Feeds" footer={acc?.playing ? t.playerHint : t.feedsHint}>{body}</SidePanel>;
 }
 
 const MAILS = [

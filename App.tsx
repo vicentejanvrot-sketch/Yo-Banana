@@ -94,6 +94,8 @@ function Hud() {
     if (a.id === 'feedNext') accounts?.moveFeed(1);
     if (a.id === 'feedPrev') accounts?.moveFeed(-1);
     if (a.id === 'feedPlay') { accounts?.openFeed(a.index); return; }
+    if (a.id === 'feedClose') accounts?.closeFeed();
+    if (a.id === 'clear') accounts?.closeFeed();
     if (a.screen) goTo(a.screen);
   };
 

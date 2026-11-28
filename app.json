@@ -2,7 +2,7 @@
   "expo": {
     "name": "Yo Banana",
     "slug": "yo-banana",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "orientation": "landscape",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
