@@ -4,6 +4,7 @@ import Svg, { Line, Path, Text as SvgText, Circle, G, ClipPath, Defs, Rect } fro
 import { C, T } from '../theme';
 import { HText, Panel, SayHint } from './Primitives';
 import { Icon } from './Icon';
+import { useLive, compassPoint, toMetres } from '../live/LiveData';
 
 /** Top-left glance block: time, date, weather. */
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -18,6 +19,7 @@ export function useNow() {
 
 export function ClockWeather({ compact = false }: { compact?: boolean }) {
   const now = useNow();
+  const { weather, status } = useLive();
   const h = now.getHours(), m = now.getMinutes();
   const time = `${h % 12 || 12}:${String(m).padStart(2, '0')}`;
   const ampm = h < 12 ? 'AM' : 'PM';
@@ -30,59 +32,102 @@ export function ClockWeather({ compact = false }: { compact?: boolean }) {
       </View>
       <HText style={{ fontSize: T.h2, color: C.cyan, fontWeight: '600', marginTop: 6 }}>{date}</HText>
       <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6 }}>
-        <Icon name="cloud" color={C.yellow} size={40} />
-        <HText style={{ fontSize: T.h2, color: C.yellow, fontWeight: '700', marginLeft: 10 }}>3°C · Cloudy</HText>
+        <Icon name={weather?.icon ?? 'cloud'} color={C.yellow} size={40} />
+        <HText style={{ fontSize: T.h2, color: C.yellow, fontWeight: '700', marginLeft: 10 }}>
+          {weather ? `${weather.temp}°C · ${weather.label}` : status === 'denied' ? 'Weather needs location' : 'Weather…'}
+        </HText>
       </View>
     </View>
   );
 }
 
 /** Heading ribbon across the top. Heading comes from the phone, not the head. */
-export function CompassStrip({ heading = 315, width = 620 }: { heading?: number; width?: number }) {
+export function CompassStrip({ width = 620 }: { width?: number }) {
+  const live = useLive();
+  const known = live.heading !== undefined;
+  const heading = live.heading ?? 0;
   const labels: Record<number, string> = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
   const ticks = [];
-  for (let d = heading - 60; d <= heading + 60; d += 5) {
+  for (let d = Math.ceil((heading - 60) / 5) * 5; d <= heading + 60; d += 5) {
     const x = width / 2 + (d - heading) * (width / 120);
     const dd = ((d % 360) + 360) % 360;
     const big = dd % 45 === 0;
+    if (Math.abs(d - heading) > 60) continue;
     ticks.push(<Line key={'t' + d} x1={x} y1={big ? 30 : 38} x2={x} y2={48} stroke={C.cyan} strokeWidth={big ? 3 : 2} opacity={big ? 1 : 0.7} />);
-    if (big) ticks.push(<SvgText key={'l' + d} x={x} y={22} fill={dd === 0 ? C.yellow : C.cyan} fontSize={22} fontWeight="700" textAnchor="middle">{labels[dd]}</SvgText>);
+    if (big && x > 24 && x < width - 24) ticks.push(<SvgText key={'l' + d} x={x} y={22} fill={dd === 0 ? C.yellow : C.cyan} fontSize={22} fontWeight="700" textAnchor="middle">{labels[dd]}</SvgText>);
   }
   return (
     <Svg width={width} height={84}>
       {ticks}
       <Path d={`M${width / 2 - 10} 62l10-10 10 10z`} fill={C.yellow} />
-      <SvgText x={width / 2} y={82} fill={C.yellow} fontSize={18} fontWeight="700" textAnchor="middle">{heading}° NW</SvgText>
+      <SvgText x={width / 2} y={82} fill={C.yellow} fontSize={18} fontWeight="700" textAnchor="middle">{known ? `${heading}° ${compassPoint(heading)}` : 'Compass…'}</SvgText>
     </Svg>
   );
 }
 
-/** Heading-up mini map. Real app: same outline style via a custom map style; streets come from real map data. */
-export function MiniMap({ size = 280, ring = true }: { size?: number; ring?: boolean }) {
+/** How each kind of road is drawn: [stroke width, opacity]. Bright cyan on black so it shows on the glasses. */
+const ROAD_STYLE: Record<string, [number, number]> = {
+  motorway: [12, 1], trunk: [12, 1], primary: [10, 0.95], secondary: [8, 0.9], tertiary: [7, 0.85],
+  residential: [5, 0.75], unclassified: [5, 0.75], living_street: [4, 0.7], service: [3, 0.55],
+  pedestrian: [3, 0.6], footway: [2, 0.45], path: [2, 0.45], cycleway: [2, 0.45], steps: [2, 0.45],
+};
+
+/**
+ * Heading-up mini map: real streets around you from OpenStreetMap, turned so
+ * the way you face is always up. Shows roughly 300 m across.
+ */
+export function MiniMap({ size = 280, ring = true, metresAcross = 300 }: { size?: number; ring?: boolean; metresAcross?: number }) {
+  const live = useLive();
   const c = size / 2;
+  const k = size / metresAcross; // pixels per metre
+  const heading = live.heading ?? 0;
+  const here = live.coords && live.mapCenter ? toMetres(live.mapCenter, live.coords) : { x: 0, y: 0 };
+  const visible = (metresAcross / 2) * 1.5;
+
+  const roads = live.streets.map((st, i) => {
+    const pts = st.pts;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const p of pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+    if (x1 < here.x - visible || x0 > here.x + visible || y1 < here.y - visible || y0 > here.y + visible) return null;
+    if (pts.length < 2) return null;
+    const [w, o] = ROAD_STYLE[st.kind] ?? [3, 0.5];
+    const d = pts.map((p, j) => `${j ? 'L' : 'M'}${(c + (p.x - here.x) * k).toFixed(1)} ${(c - (p.y - here.y) * k).toFixed(1)}`).join('');
+    return <Path key={i} d={d} stroke={C.cyan} strokeWidth={w} opacity={o} fill="none" strokeLinecap="round" strokeLinejoin="round" />;
+  });
+
+  // North marker sits on the ring and moves as you turn.
+  const nA = (-heading * Math.PI) / 180;
+  const nx = c + Math.sin(nA) * (c - 22), ny = c - Math.cos(nA) * (c - 22);
+
   return (
     <Svg width={size} height={size}>
       <Defs><ClipPath id="mm"><Circle cx={c} cy={c} r={c - 6} /></ClipPath></Defs>
       <G clipPath="url(#mm)">
-        <Path d={`M${c - 20} ${size} L${c - 20} 0`} stroke={C.cyan} strokeWidth={10} opacity={0.9} />
-        <Path d={`M0 ${c + 40} L${size} ${c + 20}`} stroke={C.cyan} strokeWidth={6} opacity={0.7} />
-        <Path d={`M0 ${c - 70} L${size} ${c - 90}`} stroke={C.cyan} strokeWidth={4} opacity={0.5} />
-        <Path d={`M${c + 80} ${size} L${c + 60} 0`} stroke={C.cyan} strokeWidth={4} opacity={0.5} />
-        <Path d={`M${c - 20} ${c + 30} L${c - 20} ${c - 90} L${c + 62} ${c - 92}`} stroke={C.yellow} strokeWidth={7} strokeDasharray="2 12" strokeLinecap="round" fill="none" />
+        <G rotation={-heading} origin={`${c}, ${c}`}>{roads}</G>
       </G>
-      <Circle cx={c + 62} cy={c - 92} r={9} stroke={C.yellow} strokeWidth={4} fill="none" />
-      <Path d={`M${c - 20} ${c + 8} l-15 30 15-8 15 8z`} fill={C.yellow} />
+      {live.streets.length === 0 && (
+        <SvgText x={c} y={c + 60} fill={C.cyan} fontSize={18} textAnchor="middle">
+          {live.status === 'denied' ? 'Location is off' : 'Loading map…'}
+        </SvgText>
+      )}
+      <Path d={`M${c} ${c - 18} l-15 30 15-8 15 8z`} fill={C.yellow} />
       {ring && <Circle cx={c} cy={c} r={c - 4} stroke={C.cyan} strokeWidth={3} fill="none" />}
-      {ring && <SvgText x={c} y={26} fill={C.yellow} fontSize={20} fontWeight="800" textAnchor="middle">N</SvgText>}
+      {ring && <SvgText x={nx} y={ny + 7} fill={C.yellow} fontSize={20} fontWeight="800" textAnchor="middle">N</SvgText>}
     </Svg>
   );
 }
 
 export function MapBlock() {
+  const live = useLive();
+  const facing = live.heading !== undefined ? `facing ${compassPoint(live.heading)}` : '';
   return (
-    <View style={{ alignItems: 'center' }}>
+    <View style={{ alignItems: 'center', width: 300 }}>
       <MiniMap />
-      <HText style={{ fontSize: T.small, fontWeight: '600', marginTop: 8 }}>Main St <HText style={{ color: C.yellow, fontSize: T.small }}>↑ 350 m</HText></HText>
+      <HText numberOfLines={1} style={{ fontSize: T.small, fontWeight: '600', marginTop: 8 }}>
+        {live.street ?? (live.status === 'denied' ? 'Turn on location for the map' : 'Finding your street…')}
+        {facing ? <HText style={{ color: C.yellow, fontSize: T.small }}>{'  '}{facing}</HText> : null}
+      </HText>
+      <HText style={{ fontSize: 12, color: C.cyan, opacity: 0.6, marginTop: 2 }}>© OpenStreetMap contributors</HText>
     </View>
   );
 }
