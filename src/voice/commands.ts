@@ -9,11 +9,11 @@
 import type { Lang, Strings } from '../i18n';
 
 /** What to do: show a screen, and/or change the wake phrase ("setWake"). */
-export type Action = { screen?: string; doing: string; setWake?: string; id?: CommandId; url?: string };
+export type Action = { screen?: string; doing: string; setWake?: string; id?: CommandId; url?: string; index?: number };
 
 export type CommandId =
   | 'clear' | 'refreshFeeds' | 'feeds' | 'travel' | 'social' | 'video'
-  | 'music' | 'mail' | 'messages' | 'ask' | 'apps' | 'settings' | 'photosApp' | 'photos' | 'openApp';
+  | 'music' | 'mail' | 'messages' | 'ask' | 'apps' | 'settings' | 'photosApp' | 'photos' | 'openApp' | 'feedPlay' | 'feedNext' | 'feedPrev';
 
 export type Aliases = Record<string, string[]>;
 
@@ -76,6 +76,25 @@ const RULES: Rule[] = [
     fr: '(?:actualise[rz]?|rafraichi[rs]?|rafraichissez|mets? a jour) (?:tous )?(?:mes |les )?(?:flux|feeds?|actus?)',
     es: '(?:actualiza[r]?|refresca[r]?|recarga[r]?) (?:todos )?(?:mis |los )?(?:feeds?|noticias)',
     pt: '(?:atualiza[r]?|recarrega[r]?) (?:todos )?(?:os )?(?:meus )?(?:feeds?|noticias)',
+  } },
+  // My Feeds cards: "play the second one", "play it", "next", "previous".
+  { id: 'feedPlay', screen: '07-my-feeds', doing: 'doFeedPlay', words: {
+    en: '(?:play|open|watch|show me) (?:it|this|that|this one|that one|the (?:post|video))|(?:play|open|watch) (?:the |number |post |video |card )*(?:first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|one|two|three|four|five|[1-5])(?: one| post| video| card)?',
+    fr: '(?:joue[rz]?|lance[rz]?|ouvre[rz]?|regarde[rz]?) (?:le|la|ca|celui ci|celle ci|ce post|cette video)|(?:joue[rz]?|lance[rz]?|ouvre[rz]?) (?:le |la |numero )*(?:premier|premiere|deuxieme|second|seconde|troisieme|quatrieme|cinquieme|un|une|deux|trois|quatre|cinq|[1-5])',
+    es: '(?:reproduce|pon|abre|mira|ver) (?:lo|la|esto|este|esta|ese|esa|el video|la publicacion)|(?:reproduce|pon|abre) (?:el |la |numero )*(?:primero|primera|segundo|segunda|tercero|tercera|cuarto|cuarta|quinto|quinta|uno|una|dos|tres|cuatro|cinco|[1-5])',
+    pt: '(?:toca|toque|abre|abra|assiste|ver|mostra) (?:isso|esse|essa|este|esta|o video|o post)|(?:toca|toque|abre|abra) (?:o |a |numero )*(?:primeiro|primeira|segundo|segunda|terceiro|terceira|quarto|quarta|quinto|quinta|um|uma|dois|duas|tres|quatro|cinco|[1-5])',
+  } },
+  { id: 'feedNext', screen: '07-my-feeds', doing: 'doFeedNext', words: {
+    en: 'next (?:one|post|card|item|video)|next(?! song| track)|down',
+    fr: '(?:post |video )?suivante?(?! chanson)|en dessous',
+    es: '(?:la |el )?siguiente (?:publicacion|post|video)|siguiente(?! cancion)|abajo',
+    pt: '(?:o )?proximo (?:post|video)|proximo|desce',
+  } },
+  { id: 'feedPrev', screen: '07-my-feeds', doing: 'doFeedPrev', words: {
+    en: 'previous(?: one| post| card| video)?|go up|up one|back one',
+    fr: 'precedente?|au dessus',
+    es: 'anterior|arriba',
+    pt: 'anterior|sobe',
   } },
   { id: 'feeds', screen: '07-my-feeds', doing: 'doFeeds', words: {
     en: 'my feeds?|feeds?|news',
@@ -267,6 +286,21 @@ function openAppCommand(raw: string, lang: Lang, t: Strings): Action | null {
   return null;
 }
 
+const ORDINALS: [RegExp, number][] = [
+  // "one" alone is skipped ("play the second one", "this one"); "number one" / "play one" still count.
+  [/\b(?:first|1st|1|premier|premiere|primero|primera|primeiro|primeira|(?:number|numero|play|open|toca|abre|joue|ouvre|reproduce|pon) (?:one|un|une|uno|una|um|uma))\b/, 0],
+  [/\b(?:second|2nd|two|2|deuxieme|seconde?|deux|segundo|segunda|dos|dois|duas)\b/, 1],
+  [/\b(?:third|3rd|three|3|troisieme|trois|tercero|tercera|tres)\b/, 2],
+  [/\b(?:fourth|4th|four|4|quatrieme|quatre|cuarto|cuarta|cuatro|quarto|quarta|quatro)\b/, 3],
+  [/\b(?:fifth|5th|five|5|cinquieme|cinq|quinto|quinta|cinco)\b/, 4],
+];
+/** "play the second one" → 1. Undefined when no number was said ("play it"). */
+function ordinalIn(raw: string): number | undefined {
+  const said = ` ${tidy(raw)} `;
+  for (const [re, i] of ORDINALS) if (re.test(said)) return i;
+  return undefined;
+}
+
 /** Maps a command (the words after the wake phrase) to an action, or null if not understood. */
 export function parseCommand(raw: string, lang: Lang, t: Strings, aliases: Aliases = {}): Action | null {
   const wake = wakeCommand(raw, lang, t);
@@ -277,7 +311,10 @@ export function parseCommand(raw: string, lang: Lang, t: Strings, aliases: Alias
   const builtIn = matchBuiltIn(raw, lang);
   const id = (builtIn && builtIn !== 'apps' ? builtIn : null) ?? matchAlias(raw, aliases) ?? builtIn;
   const r = id && RULES.find(x => x.id === id);
-  return r ? { id: r.id, screen: r.screen, doing: t[r.doing] as string } : null;
+  if (!r) return null;
+  const action: Action = { id: r.id, screen: r.screen, doing: t[r.doing] as string };
+  if (r.id === 'feedPlay') action.index = ordinalIn(raw);
+  return action;
 }
 
 /** Words that help the speech engine hear our app names and commands correctly. */
