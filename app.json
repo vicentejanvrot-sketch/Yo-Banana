@@ -26,7 +26,12 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#151C3F"
       },
-      "permissions": ["RECORD_AUDIO", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "ACTIVITY_RECOGNITION"]
+      "permissions": [
+        "RECORD_AUDIO",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "ACTIVITY_RECOGNITION"
+      ]
     },
     "web": {
       "name": "Yo Banana",
@@ -38,10 +43,45 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      ["expo-splash-screen", { "image": "./assets/splash-icon.png", "imageWidth": 200, "resizeMode": "contain", "backgroundColor": "#000000" }],
-      ["expo-screen-orientation", { "initialOrientation": "LANDSCAPE" }],
-      ["expo-location", { "locationWhenInUsePermission": "Yo Banana shows your map and local weather." }],
-      ["expo-sensors", { "motionPermission": "Yo Banana checks whether you are walking, to keep your view clear." }]
-    ]
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#000000"
+        }
+      ],
+      [
+        "expo-screen-orientation",
+        {
+          "initialOrientation": "LANDSCAPE"
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Yo Banana shows your map and local weather."
+        }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "Yo Banana checks whether you are walking, to keep your view clear."
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "ac7346c3-16ef-4419-bfa5-f36667c3cce8"
+      }
+    },
+    "owner": "janvrot",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/ac7346c3-16ef-4419-bfa5-f36667c3cce8"
+    }
   }
 }
