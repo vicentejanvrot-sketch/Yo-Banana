@@ -1,7 +1,7 @@
 import React from 'react';
 import Svg, { Path, Rect, Circle, Ellipse } from 'react-native-svg';
 
-export type IconName = 'music'|'play'|'film'|'mail'|'globe'|'plane'|'feed'|'spark'|'phone'|'chat'|'mic'|'cloud'|'camera'|'pause'|'skip'|'warn'|'link';
+export type IconName = 'music'|'play'|'film'|'mail'|'globe'|'plane'|'feed'|'spark'|'phone'|'chat'|'mic'|'cloud'|'camera'|'pause'|'skip'|'warn'|'link'|'sun'|'moon'|'rain'|'snow'|'storm'|'fog';
 
 export function Icon({ name, color, size = 48 }: { name: IconName; color: string; size?: number }) {
   const s = { stroke: color, strokeWidth: 3.5, fill: 'none', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
@@ -22,6 +22,12 @@ export function Icon({ name, color, size = 48 }: { name: IconName; color: string
     pause: <Path d="M20 14v28M36 14v28" {...s} strokeWidth={5}/>,
     skip: <><Path d="M14 14l20 14-20 14z" {...s}/><Path d="M42 14v28" {...s}/></>,
     warn: <><Path d="M28 8l22 38H6z" {...s}/><Path d="M28 22v12" {...s}/><Circle cx={28} cy={40} r={2} fill={color}/></>,
+    sun: <><Circle cx={28} cy={28} r={9} {...s}/><Path d="M28 6v6M28 44v6M6 28h6M44 28h6M12 12l4 4M40 40l4 4M12 44l4-4M40 16l4-4" {...s}/></>,
+    moon: <Path d="M38 40a16 16 0 0 1-14-28 17 17 0 1 0 22 22 16 16 0 0 1-8 6z" {...s}/>,
+    rain: <><Path d="M16 34h26a9 9 0 0 0 0-18 13 13 0 0 0-25 3 7.5 7.5 0 0 0-1 15z" {...s}/><Path d="M20 40l-3 7M30 40l-3 7M40 40l-3 7" {...s}/></>,
+    snow: <><Path d="M16 32h26a9 9 0 0 0 0-18 13 13 0 0 0-25 3 7.5 7.5 0 0 0-1 15z" {...s}/><Circle cx={20} cy={42} r={2} fill={color}/><Circle cx={29} cy={46} r={2} fill={color}/><Circle cx={38} cy={42} r={2} fill={color}/></>,
+    storm: <><Path d="M16 32h26a9 9 0 0 0 0-18 13 13 0 0 0-25 3 7.5 7.5 0 0 0-1 15z" {...s}/><Path d="M30 34l-6 9h8l-5 8" {...s}/></>,
+    fog: <Path d="M10 22h36M14 30h32M10 38h36" {...s}/>,
     link: <Path d="M24 32l8-8M20 26l-5 5a7 7 0 0 0 10 10l5-5M36 30l5-5a7 7 0 0 0-10-10l-5 5" {...s}/>,
   };
   return <Svg width={size} height={size} viewBox="0 0 56 56">{g[name]}</Svg>;

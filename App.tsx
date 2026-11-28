@@ -6,6 +6,7 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import { SCREENS } from './src/screens';
 import { C, SCREEN } from './src/theme';
 import { HText } from './src/components/Primitives';
+import { LiveProvider } from './src/live/LiveData';
 
 /**
  * Yo Banana. The whole app is one 1920x1080 HUD canvas, scaled to fit the
@@ -35,6 +36,7 @@ export default function App() {
   const screen = SCREENS[index];
 
   return (
+    <LiveProvider>
     <Pressable
       style={{ flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}
       onPress={() => setIndex(i => (i + 1) % SCREENS.length)}
@@ -52,5 +54,6 @@ export default function App() {
         )}
       </View>
     </Pressable>
+    </LiveProvider>
   );
 }
