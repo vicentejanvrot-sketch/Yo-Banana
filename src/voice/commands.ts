@@ -9,7 +9,7 @@
 import type { Lang, Strings } from '../i18n';
 
 /** What to do: show a screen, and/or change the wake phrase ("setWake"). */
-export type Action = { screen?: string; doing: string; setWake?: string };
+export type Action = { screen?: string; doing: string; setWake?: string; id?: CommandId };
 
 export type CommandId =
   | 'clear' | 'refreshFeeds' | 'feeds' | 'travel' | 'social' | 'video'
@@ -216,7 +216,7 @@ export function parseCommand(raw: string, lang: Lang, t: Strings, aliases: Alias
   if (wake) return wake;
   const id = matchAlias(raw, aliases) ?? matchBuiltIn(raw, lang);
   const r = id && RULES.find(x => x.id === id);
-  return r ? { screen: r.screen, doing: t[r.doing] as string } : null;
+  return r ? { id: r.id, screen: r.screen, doing: t[r.doing] as string } : null;
 }
 
 /** Words that help the speech engine hear our app names and commands correctly. */
