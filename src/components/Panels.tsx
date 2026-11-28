@@ -4,6 +4,8 @@ import Svg, { Defs, LinearGradient, Stop, Rect, Circle, Path } from 'react-nativ
 import { C, T } from '../theme';
 import { HText, Panel, Label, SayHint, Divider } from './Primitives';
 import { Icon, IconName } from './Icon';
+import { useAccounts, TravelRow } from '../accounts/Accounts';
+import { useSettings } from '../settings/Settings';
 
 const TABS: { icon: IconName; label: string; color: string }[] = [
   { icon: 'globe', label: 'Browser', color: C.cyan },
@@ -50,80 +52,124 @@ export function PanelPill({ icon, label, color }: { icon: IconName; label: strin
   );
 }
 
-const LEGS = [
-  ['Sun 29', 'YEG → Toronto', 'AC 166 · 7:05 AM · Gate 52'],
-  ['Sun 29', 'Toronto → Lisbon', 'TP 258 · 8:40 PM · Seat 23A'],
-  ['Mon 30', 'Check in', 'Casa do Bairro · from 3 PM'],
-  ['Tue 1', 'Tour', 'Alfama walking tour · 10 AM'],
-];
+const KIND_ICON: Record<TravelRow['kind'], string> = { flight: '✈', move: '➜', stay: '⌂', place: '•' };
 
-/** Travel One: data from the Travel One account, drawn by Yo Banana. */
+function dayLabel(date: string, days: string[], months: string[]) {
+  const d = new Date(date + 'T12:00:00');
+  return `${days[d.getDay()].slice(0, 3)} ${d.getDate()}`;
+}
+
+function rangeLabel(start?: string, end?: string, months: string[] = []) {
+  if (!start) return '';
+  const a = new Date(start + 'T12:00:00'); const b = end ? new Date(end + 'T12:00:00') : a;
+  const left = `${months[a.getMonth()]} ${a.getDate()}`;
+  const right = a.getMonth() === b.getMonth() ? `${b.getDate()}` : `${months[b.getMonth()]} ${b.getDate()}`;
+  return end && end !== start ? `${left} – ${right}` : left;
+}
+
+/** Message shown inside a panel when there's nothing to draw yet. */
+function PanelNote({ text, color = C.cyan }: { text: string; color?: string }) {
+  return <HText style={{ fontSize: 24, lineHeight: 34, color, marginTop: 24 }}>{text}</HText>;
+}
+
+/** Travel One: your current or next trip, read from your Travel One account. */
 export function TravelPanel() {
-  return (
-    <SidePanel color={C.yellow} tab="Travel One" footer="“next day” · “show map” · “switch to Mail” · “hide panel”">
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-        <View><Label>NEXT TRIP</Label><HText style={{ fontSize: 36, fontWeight: '800', color: C.yellow }}>Lisbon, Portugal</HText></View>
-        <HText style={{ fontSize: 22, color: C.green, fontWeight: '700' }}>in 2 days</HText>
-      </View>
-      <View style={{ marginTop: 12 }}>
-        {LEGS.map(([d, a, b], i) => (
-          <View key={i} style={{ flexDirection: 'row', paddingVertical: 14, borderTopWidth: 1.5, borderTopColor: 'rgba(255,210,63,0.3)' }}>
-            <HText style={{ width: 84, fontSize: 19, color: C.cyan, fontWeight: '600' }}>{d}</HText>
-            <View><HText style={{ fontSize: 23, fontWeight: '700' }}>{a}</HText><HText style={{ fontSize: 19, color: C.cyan }}>{b}</HText></View>
+  const acc = useAccounts();
+  const { t } = useSettings();
+  React.useEffect(() => { if (acc?.email.travel) acc.loadTravel(); }, [acc?.email.travel]);
+  const s = acc?.travel;
+  const d = s?.data;
+
+  let body: React.ReactNode;
+  if (!acc?.ready) body = <PanelNote text={t.loading} />;
+  else if (!acc.email.travel) body = <PanelNote text={t.connectTravel} color={C.yellow} />;
+  else if (!d) body = <PanelNote text={s?.loading ? t.loading : s?.error ? t.offline : t.noTrips} />;
+  else {
+    const label = d.when === 'now' ? t.tripNow : d.when === 'next' ? t.tripNext : t.tripLast;
+    const badge = d.when === 'next' ? t.inDays(d.daysAway) : d.when === 'last' ? t.daysAgo(d.daysAway) : rangeLabel(d.trip.start, d.trip.end, t.months);
+    body = (
+      <>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+          <View style={{ flex: 1, marginRight: 12 }}>
+            <Label>{label}</Label>
+            <HText numberOfLines={1} style={{ fontSize: 36, fontWeight: '800', color: C.yellow }}>{d.trip.name}</HText>
+            <HText numberOfLines={1} style={{ fontSize: 19, color: C.cyan }}>{[d.trip.destination, d.when !== 'now' ? rangeLabel(d.trip.start, d.trip.end, t.months) : ''].filter(Boolean).join(' · ')}</HText>
           </View>
-        ))}
-      </View>
-      <Panel color={C.green} style={{ padding: 14, borderRadius: 14, borderWidth: 2, marginTop: 12 }}>
-        <HText style={{ fontSize: 21, color: C.green }}>Packing: 12 of 18 done · Passport ✓ · Adapter ✗</HText>
-      </Panel>
-    </SidePanel>
-  );
+          <HText style={{ fontSize: 22, color: C.green, fontWeight: '700' }}>{badge}</HText>
+        </View>
+        <View style={{ marginTop: 12 }}>
+          {d.rows.length ? d.rows.map((r, i) => (
+            <View key={i} style={{ flexDirection: 'row', paddingVertical: 14, borderTopWidth: 1.5, borderTopColor: 'rgba(255,210,63,0.3)' }}>
+              <HText style={{ width: 92, fontSize: 19, color: C.cyan, fontWeight: '600' }}>{dayLabel(r.date, t.days, t.months)}</HText>
+              <HText style={{ width: 30, fontSize: 22, color: C.yellow }}>{KIND_ICON[r.kind]}</HText>
+              <View style={{ flex: 1 }}>
+                <HText numberOfLines={1} style={{ fontSize: 23, fontWeight: '700' }}>{r.title}</HText>
+                {r.detail ? <HText numberOfLines={1} style={{ fontSize: 19, color: C.cyan }}>{r.detail}</HText> : null}
+              </View>
+            </View>
+          )) : <PanelNote text={t.tripNothing} />}
+        </View>
+        {s?.error && !s.loading ? <HText style={{ fontSize: T.tiny, color: C.red, marginTop: 10 }}>{t.offline}</HText> : null}
+      </>
+    );
+  }
+  return <SidePanel color={C.yellow} tab="Travel One" footer={t.travelHint}>{body}</SidePanel>;
 }
 
 const PLATFORM: Record<string, { short: string; color: string }> = {
   youtube: { short: 'YT', color: '#FF8A84' }, linkedin: { short: 'in', color: '#7FB8FF' },
   instagram: { short: 'IG', color: '#FF7AB2' }, x: { short: 'X', color: C.white }, reddit: { short: 'r/', color: '#FF9A5C' },
 };
-const POSTS = [
-  { p: 'youtube', who: 'Gadget Lab', ago: '2h', sum: 'Hands-on with three new AR glasses; birdbath screens still win on brightness.', video: true },
-  { p: 'linkedin', who: 'Ana Ribeiro · PM', ago: '5h', sum: 'Agents will reshape how teams plan sprints; shares 3 lessons from early pilots.' },
-  { p: 'instagram', who: '@lisbon.eats', ago: '8h', sum: 'Five pastel de nata spots ranked; the winner is a 10-minute walk from Alfama.', video: true },
-  { p: 'reddit', who: 'r/reactnative', ago: '1d', sum: 'Expo SDK update makes external display support easier for iOS apps.' },
-];
 
-/** My Feeds: items and AI summaries from the My Feeds database. Never refreshes on its own. */
-export function FeedsPanel({ selected = 0, reading = false }: { selected?: number; reading?: boolean }) {
-  return (
-    <SidePanel color={C.yellow} tab="My Feeds" footer="“read it” · “next” · “like it” · “save for later” · “play video” · “refresh all feeds”">
+function ago(iso?: string) {
+  if (!iso) return '';
+  const m = Math.max(0, (Date.now() - Date.parse(iso)) / 60000);
+  if (m < 60) return `${Math.round(m)}m`;
+  if (m < 60 * 24) return `${Math.round(m / 60)}h`;
+  return `${Math.round(m / 1440)}d`;
+}
+
+/** My Feeds: your latest posts and their AI summaries. Scans for new posts only on "refresh all feeds". */
+export function FeedsPanel({ selected = 0 }: { selected?: number; reading?: boolean }) {
+  const acc = useAccounts();
+  const { t } = useSettings();
+  React.useEffect(() => { if (acc?.email.feeds) acc.loadFeeds(); }, [acc?.email.feeds]);
+  const s = acc?.feeds;
+  const d = s?.data;
+
+  let body: React.ReactNode;
+  if (!acc?.ready) body = <PanelNote text={t.loading} />;
+  else if (!acc.email.feeds) body = <PanelNote text={t.connectFeeds} color={C.yellow} />;
+  else if (!d) body = <PanelNote text={s?.loading ? t.loading : s?.error ? t.offline : t.feedsEmpty} />;
+  else body = (
+    <>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Label>TECH & TRAVEL · 4 NEW</Label>
-        <HText style={{ fontSize: T.tiny, color: C.cyan }}>last refresh 7:05 AM</HText>
+        <Label>{d.newCount ? `${t.feedsLatest} · ${t.feedsNew(d.newCount)}` : t.feedsLatest}</Label>
+        <HText style={{ fontSize: T.tiny, color: s?.scanning ? C.green : C.cyan }}>
+          {s?.scanning ? t.scanning(s.scanning.done, s.scanning.total) : d.lastRun ? t.lastRefresh(new Date(d.lastRun).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : ''}
+        </HText>
       </View>
-      {POSTS.map((it, i) => {
-        const pm = PLATFORM[it.p]; const on = i === selected;
+      {d.posts.length ? d.posts.slice(0, 5).map((it, i) => {
+        const pm = PLATFORM[it.platform] ?? { short: it.platform.slice(0, 2).toUpperCase(), color: C.cyan };
+        const on = i === selected;
         return (
-          <View key={i} style={{ flexDirection: 'row', paddingVertical: 14, paddingHorizontal: on ? 12 : 0, marginTop: 8, borderRadius: 14, borderWidth: on ? 2.5 : 0, borderColor: C.yellow, borderTopWidth: on ? 2.5 : 1.5, borderTopColor: on ? C.yellow : C.dimLine }}>
+          <View key={it.id} style={{ flexDirection: 'row', paddingVertical: 12, paddingHorizontal: on ? 12 : 0, marginTop: 8, borderRadius: 14, borderWidth: on ? 2.5 : 0, borderColor: C.yellow, borderTopWidth: on ? 2.5 : 1.5, borderTopColor: on ? C.yellow : C.dimLine }}>
             <View style={{ width: 46, height: 46, borderRadius: 12, borderWidth: 2, borderColor: pm.color, alignItems: 'center', justifyContent: 'center' }}>
               <HText style={{ fontSize: 18, fontWeight: '800', color: pm.color }}>{pm.short}</HText>
             </View>
             <View style={{ flex: 1, marginLeft: 14 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <HText style={{ fontSize: 21, fontWeight: '700', color: pm.color }}>{it.who}{it.video ? '  ▶' : ''}</HText>
-                <HText style={{ fontSize: 17, color: C.cyan }}>{it.ago}</HText>
+                <HText numberOfLines={1} style={{ flex: 1, fontSize: 21, fontWeight: '700', color: pm.color }}>{it.who}{it.video ? '  ▶' : ''}{it.fresh ? '  ●' : ''}</HText>
+                <HText style={{ fontSize: 17, color: C.cyan, marginLeft: 8 }}>{ago(it.publishedAt)}</HText>
               </View>
-              <HText style={{ fontSize: 20, lineHeight: 27, marginTop: 2 }}>{it.sum}</HText>
+              <HText numberOfLines={2} style={{ fontSize: 20, lineHeight: 27, marginTop: 2 }}>{it.summary || it.title}</HText>
             </View>
           </View>
         );
-      })}
-      {reading ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 16 }}>
-          <Icon name="music" color={C.green} size={26} />
-          <HText style={{ fontSize: T.small, color: C.green, marginLeft: 10 }}>Reading aloud: “Hands-on with three new AR glasses…”</HText>
-        </View>
-      ) : null}
-    </SidePanel>
+      }) : <PanelNote text={t.feedsEmpty} />}
+    </>
   );
+  return <SidePanel color={C.yellow} tab="My Feeds" footer={t.feedsHint}>{body}</SidePanel>;
 }
 
 const MAILS = [

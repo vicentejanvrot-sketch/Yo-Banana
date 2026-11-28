@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Pressable, TextInput, ScrollView } from 'react-native';
+import { View, Pressable, TextInput, ScrollView, Keyboard, useWindowDimensions } from 'react-native';
+import { useAccounts, AppId } from '../accounts/Accounts';
 import { C, T, font } from '../theme';
 import { HText, Panel, Label, SayHint } from '../components/Primitives';
 import { LANGS, speechLocale } from '../i18n';
@@ -41,10 +42,11 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
   };
   const close = () => { saveWake(); update({ setupDone: true }); onClose(); };
 
+  const lift = useKeyboardLift();
   if (training) return <Teach onDone={() => setTraining(false)} />;
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg, padding: 70 }}>
+    <View style={{ flex: 1, backgroundColor: C.bg, padding: 70, transform: [{ translateY: -lift }] }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <HText style={{ fontSize: 56, fontWeight: '800', color: C.yellow }}>{t.settings}</HText>
         <Button label={t.done} onPress={close} color={C.green} />
@@ -89,10 +91,91 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
               <Button label={t.resetTraining} onPress={() => update({ aliases: {} })} color={C.red} style={{ marginTop: 18, alignSelf: 'flex-start' }} />
             )}
           </Panel>
+          <AccountsPanel />
           <SayHint style={{ marginTop: 26, fontSize: T.body }}>{t.openSettingsHint}</SayHint>
         </View>
       </ScrollView>
     </View>
+  );
+}
+
+/**
+ * The settings page is drawn on a scaled 1920x1080 canvas, so the phone can't
+ * scroll a field into view by itself. When the keyboard opens, slide the page
+ * up just enough to keep the field you're typing in (and the one below it) visible.
+ */
+function useKeyboardLift() {
+  const { width, height } = useWindowDimensions();
+  const scale = Math.min(width / 1920, height / 1080);
+  const [lift, setLift] = React.useState(0);
+  React.useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', e => {
+      const input: any = (TextInput as any).State?.currentlyFocusedInput?.();
+      if (!input?.measureInWindow) return;
+      input.measureInWindow((_x: number, y: number, _w: number, h: number) => {
+        const below = 150 * scale; // room for the next field and the button
+        const over = y + h + below - e.endCoordinates.screenY;
+        if (over > 0) setLift(l => l + over / scale);
+      });
+    });
+    const hide = Keyboard.addListener('keyboardWillHide', () => setLift(0));
+    const hide2 = Keyboard.addListener('keyboardDidHide', () => setLift(0));
+    return () => { show.remove(); hide.remove(); hide2.remove(); };
+  }, [scale]);
+  return lift;
+}
+
+/** Sign in to Travel One and My Feeds with the same email and password as in those apps. */
+function AccountsPanel() {
+  const { t } = useSettings();
+  const acc = useAccounts();
+  const [mail, setMail] = React.useState('');
+  const [pw, setPw] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const [err, setErr] = React.useState<Partial<Record<AppId, string>>>({});
+  if (!acc) return null;
+  const apps: { id: AppId; name: string }[] = [{ id: 'travel', name: 'Travel One' }, { id: 'feeds', name: 'My Feeds' }];
+  const missing = apps.filter(a => !acc.email[a.id]);
+
+  const connect = async () => {
+    if (!mail.trim() || !pw) return;
+    setBusy(true);
+    const next: Partial<Record<AppId, string>> = {};
+    for (const a of missing) {
+      const e = await acc.signIn(a.id, mail, pw);
+      if (e) next[a.id] = e;
+    }
+    setErr(next);
+    setBusy(false);
+    if (!Object.keys(next).length) setPw('');
+  };
+
+  const input = { ...font, color: C.white, fontSize: 30, borderBottomWidth: 2, borderColor: C.cyan, paddingVertical: 8, marginTop: 6 };
+  return (
+    <Panel color={C.yellow} style={{ marginTop: 30 }}>
+      <Label color={C.yellow}>{t.accounts.toUpperCase()}</Label>
+      {apps.map(a => (
+        <View key={a.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 }}>
+          <View style={{ flex: 1 }}>
+            <HText style={{ fontSize: T.body, fontWeight: '700' }}>{a.name}</HText>
+            <HText style={{ fontSize: T.small, color: acc.email[a.id] ? C.green : err[a.id] ? C.red : C.cyan }}>
+              {acc.email[a.id] ? t.connectedAs(acc.email[a.id]!) : err[a.id] || t.notConnected}
+            </HText>
+          </View>
+          {acc.email[a.id] ? <Button label={t.disconnect} onPress={() => acc.signOut(a.id)} color={C.red} /> : null}
+        </View>
+      ))}
+      {missing.length ? (
+        <>
+          <HText style={{ marginTop: 16, fontSize: T.small, lineHeight: 30 }}>{t.accountsHelp}</HText>
+          <TextInput value={mail} onChangeText={setMail} placeholder={t.email} placeholderTextColor="rgba(92,225,255,0.5)"
+            autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="username" autoComplete="email" style={input} />
+          <TextInput value={pw} onChangeText={setPw} placeholder={t.password} placeholderTextColor="rgba(92,225,255,0.5)"
+            secureTextEntry textContentType="password" autoComplete="password" onSubmitEditing={connect} returnKeyType="go" style={input} />
+          <Button label={busy ? t.connecting : t.connect} onPress={connect} color={C.yellow} style={{ marginTop: 18, alignSelf: 'flex-start' }} />
+        </>
+      ) : null}
+    </Panel>
   );
 }
 

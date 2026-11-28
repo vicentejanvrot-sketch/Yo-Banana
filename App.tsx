@@ -12,6 +12,7 @@ import { VoiceProvider } from './src/voice/Voice';
 import { VoiceBar } from './src/components/Widgets';
 import { SettingsProvider, useSettings } from './src/settings/Settings';
 import { SettingsScreen } from './src/settings/SettingsScreen';
+import { AccountsProvider, useAccounts } from './src/accounts/Accounts';
 
 /**
  * Yo Banana. The whole app is one 1920x1080 HUD canvas, scaled to fit the
@@ -31,7 +32,9 @@ function openPhotosApp() {
 export default function App() {
   return (
     <SettingsProvider>
-      <Hud />
+      <AccountsProvider>
+        <Hud />
+      </AccountsProvider>
     </SettingsProvider>
   );
 }
@@ -59,6 +62,13 @@ function Hud() {
   // First launch: show Settings so the language and wake phrase can be chosen.
   useEffect(() => { if (loaded && !settings.setupDone) setSettingsOpen(true); }, [loaded]);
 
+  const accounts = useAccounts();
+  const onAction = (a: { id?: string; screen?: string }) => {
+    // Feeds are scanned for new posts only when you ask, never on their own.
+    if (a.id === 'refreshFeeds') accounts?.refreshAllFeeds();
+    if (a.screen) goTo(a.screen);
+  };
+
   const goTo = React.useCallback((id: string) => {
     if (id === 'settings') { setSettingsOpen(true); return; }
     if (id === 'photos-app') { openPhotosApp(); return; }
@@ -68,7 +78,7 @@ function Hud() {
 
   return (
     <LiveProvider>
-    <VoiceProvider onAction={a => a.screen && goTo(a.screen)} paused={settingsOpen}>
+    <VoiceProvider onAction={onAction} paused={settingsOpen}>
     {settingsOpen ? (
       <View style={{ flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
         <StatusBar hidden style="light" />

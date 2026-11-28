@@ -1,0 +1,267 @@
+import 'react-native-url-polyfill/auto';
+import React from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
+
+/**
+ * Your Travel One and My Feeds accounts.
+ *
+ * Yo Banana signs in to each app's own database with your email and password
+ * (the same ones you use in those apps), then reads your trips and feed posts
+ * directly. Each database only returns your own rows, so nobody else's data
+ * is ever reachable. Sessions are kept on the phone and renew themselves.
+ *
+ * Feeds are only *scanned* for new posts when you say "refresh all feeds".
+ * Opening the panel just reads what is already saved in My Feeds.
+ */
+
+export type AppId = 'travel' | 'feeds';
+
+// Publishable keys: meant to ship inside apps, they only allow what each database's row rules allow.
+const CONF: Record<AppId, { url: string; key: string }> = {
+  travel: { url: 'https://vosccxgxfzqdguhhoczi.supabase.co', key: 'sb_publishable_G8GKAq2SScFKPSAFVEMoag_gP1rLpD6' },
+  feeds: { url: 'https://wavkxbkirkyjwtnszmya.supabase.co', key: 'sb_publishable_Y3Z7eeOC2V3upsgO9nYJPw_sSNwJI-b' },
+};
+
+const clients: Partial<Record<AppId, SupabaseClient>> = {};
+function client(app: AppId): SupabaseClient {
+  if (!clients[app]) {
+    clients[app] = createClient(CONF[app].url, CONF[app].key, {
+      auth: { storage: AsyncStorage, storageKey: `yb.${app}.auth`, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+    });
+  }
+  return clients[app]!;
+}
+
+// ---------- Travel One ----------
+
+export type TravelRow = { day: string; date: string; title: string; detail: string; kind: 'flight' | 'move' | 'stay' | 'place' };
+export type TravelData = {
+  trip: { name: string; destination?: string; start?: string; end?: string };
+  when: 'now' | 'next' | 'last';
+  daysAway: number; // days until the trip starts (next), or since it ended (last)
+  rows: TravelRow[];
+};
+
+const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const dayDiff = (a: string, b: string) => Math.round((Date.parse(a + 'T12:00:00') - Date.parse(b + 'T12:00:00')) / 86400000);
+const timeOf = (iso: string) => {
+  const d = new Date(iso);
+  return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+};
+
+async function loadTravel(): Promise<TravelData | null> {
+  const sb = client('travel');
+  const { data: u } = await sb.auth.getUser();
+  const uid = u.user?.id;
+  if (!uid) throw new Error('signed-out');
+
+  const cols = 'id, name, destination, start_date, end_date, status';
+  const own = await sb.from('trips').select(cols).eq('user_id', uid);
+  if (own.error) throw own.error;
+  let trips: any[] = own.data ?? [];
+  const collab = await sb.from('trip_collaborators').select('trip_id').eq('collaborator_id', uid);
+  const ids = (collab.data ?? []).map((r: any) => r.trip_id).filter((id: string) => !trips.some(t => t.id === id));
+  if (ids.length) {
+    const more = await sb.from('trips').select(cols).in('id', ids);
+    trips = trips.concat(more.data ?? []);
+  }
+  trips = trips.filter(t => t.start_date);
+  if (!trips.length) return null;
+
+  const today = isoDay(new Date());
+  const now = trips.filter(t => t.start_date <= today && (t.end_date ?? t.start_date) >= today).sort((a, b) => a.start_date.localeCompare(b.start_date));
+  const next = trips.filter(t => t.start_date > today).sort((a, b) => a.start_date.localeCompare(b.start_date));
+  const last = trips.filter(t => (t.end_date ?? t.start_date) < today).sort((a, b) => (b.end_date ?? b.start_date).localeCompare(a.end_date ?? a.start_date));
+  const trip = now[0] ?? next[0] ?? last[0];
+  const when: TravelData['when'] = now[0] ? 'now' : next[0] ? 'next' : 'last';
+  const daysAway = when === 'next' ? dayDiff(trip.start_date, today) : when === 'last' ? dayDiff(today, trip.end_date ?? trip.start_date) : 0;
+  // From today on while travelling; the whole trip otherwise.
+  const from = when === 'now' ? today : trip.start_date;
+
+  const [legs, cities, places] = await Promise.all([
+    sb.from('trip_transportations').select('transport_type, departure_location, arrival_location, departure_time, carrier_name, flight_number, terminal, gate').eq('trip_id', trip.id),
+    sb.from('trip_cities').select('city, country, start_date, accommodation_name, accommodation_checkin').eq('trip_id', trip.id),
+    sb.from('places').select('name, category, visit_date, time_of_day, reservation_time, sort_order').eq('trip_id', trip.id).gte('visit_date', from).order('visit_date').order('sort_order').limit(30),
+  ]);
+
+  const rows: (TravelRow & { sort: string })[] = [];
+  for (const l of legs.data ?? []) {
+    if (!l.departure_time) continue;
+    const date = isoDay(new Date(l.departure_time));
+    if (date < from) continue;
+    const flight = l.transport_type === 'flight';
+    const detail = [l.flight_number || l.carrier_name, timeOf(l.departure_time), l.terminal && `Terminal ${l.terminal}`, l.gate && `Gate ${l.gate}`].filter(Boolean).join(' · ');
+    rows.push({ date, day: '', kind: flight ? 'flight' : 'move', title: `${l.departure_location || '?'} → ${l.arrival_location || '?'}`, detail, sort: date + l.departure_time });
+  }
+  for (const c of cities.data ?? []) {
+    if (!c.start_date || c.start_date < from || !c.accommodation_name) continue;
+    rows.push({ date: c.start_date, day: '', kind: 'stay', title: `Check in · ${c.accommodation_name}`, detail: [c.city, c.accommodation_checkin && `from ${c.accommodation_checkin}`].filter(Boolean).join(' · '), sort: c.start_date + 'T15' });
+  }
+  for (const p of places.data ?? []) {
+    if (!p.visit_date) continue;
+    const at = p.reservation_time ? timeOf(p.reservation_time) : p.time_of_day || '';
+    rows.push({ date: p.visit_date, day: '', kind: 'place', title: p.name, detail: [p.category, at].filter(Boolean).join(' · '), sort: p.visit_date + (p.reservation_time ?? 'T12') + String(p.sort_order ?? 0).padStart(4, '0') });
+  }
+  rows.sort((a, b) => a.sort.localeCompare(b.sort));
+  return {
+    trip: { name: trip.name, destination: trip.destination ?? undefined, start: trip.start_date, end: trip.end_date ?? undefined },
+    when, daysAway,
+    rows: rows.slice(0, 6).map(({ sort, ...r }) => r),
+  };
+}
+
+// ---------- My Feeds ----------
+
+export type FeedPost = { id: string; platform: string; who: string; title: string; summary?: string; publishedAt?: string; fresh: boolean; video: boolean };
+export type FeedsData = { posts: FeedPost[]; newCount: number; lastRun?: string };
+
+async function loadFeeds(): Promise<FeedsData> {
+  const sb = client('feeds');
+  const { data: u } = await sb.auth.getUser();
+  if (!u.user) throw new Error('signed-out');
+  const [items, fresh, runs] = await Promise.all([
+    sb.from('items').select('id, platform, title, channel_name, author_handle, published_at, user_status, video_id, body, item_analysis(short_summary)')
+      .order('published_at', { ascending: false, nullsFirst: false }).limit(6),
+    sb.from('items').select('id', { count: 'exact', head: true }).or('user_status.is.null,user_status.eq.not_watched'),
+    sb.from('runs').select('started_at, finished_at, status').order('started_at', { ascending: false }).limit(1),
+  ]);
+  if (items.error) throw items.error;
+  const posts: FeedPost[] = (items.data ?? []).map((r: any) => {
+    const a = Array.isArray(r.item_analysis) ? r.item_analysis[0] : r.item_analysis;
+    const platform = (r.platform || 'youtube').toLowerCase();
+    return {
+      id: r.id,
+      platform,
+      who: r.channel_name || r.author_handle || '',
+      title: r.title || (r.body ? String(r.body).slice(0, 120) : ''),
+      summary: a?.short_summary || undefined,
+      publishedAt: r.published_at || undefined,
+      fresh: !r.user_status || r.user_status === 'not_watched',
+      video: platform === 'youtube' || !!r.video_id,
+    };
+  });
+  const run = runs.data?.[0];
+  return { posts, newCount: fresh.count ?? 0, lastRun: run?.finished_at || run?.started_at || undefined };
+}
+
+/** "refresh all feeds": scans every feed for new posts, one after another, like the My Feeds app does. */
+async function scanFeeds(onProgress: (done: number, total: number) => void) {
+  const sb = client('feeds');
+  const { data: agents, error } = await sb.from('agents').select('id').order('created_at');
+  if (error) throw error;
+  const list = agents ?? [];
+  onProgress(0, list.length);
+  for (let i = 0; i < list.length; i++) {
+    const now = new Date().toISOString();
+    const run = await sb.from('runs').insert({ agent_id: list[i].id, status: 'running', started_at: now }).select('id').single();
+    if (!run.error && run.data) {
+      // The scan replies when it is done (up to ~2.5 minutes); a timeout still lets it finish in the background.
+      await sb.functions.invoke('run-agent', { body: { agentId: list[i].id, runId: run.data.id } }).catch(() => {});
+    }
+    onProgress(i + 1, list.length);
+  }
+}
+
+// ---------- Context ----------
+
+type Load<T> = { data?: T | null; loading: boolean; error?: string; at?: number };
+export type Accounts = {
+  email: Record<AppId, string | undefined>; // signed-in email per app
+  ready: boolean;
+  signIn: (app: AppId, email: string, password: string) => Promise<string | null>;
+  signOut: (app: AppId) => Promise<void>;
+  travel: Load<TravelData>;
+  feeds: Load<FeedsData> & { scanning?: { done: number; total: number } };
+  loadTravel: (force?: boolean) => void;
+  loadFeeds: (force?: boolean) => void;
+  refreshAllFeeds: () => void;
+};
+
+const Ctx = React.createContext<Accounts | null>(null);
+export const useAccounts = () => React.useContext(Ctx);
+
+const CACHE = { travel: 'yb.cache.travel', feeds: 'yb.cache.feeds' };
+const STALE_MS = 60_000;
+
+export function AccountsProvider({ children }: { children: React.ReactNode }) {
+  const [email, setEmail] = React.useState<Record<AppId, string | undefined>>({ travel: undefined, feeds: undefined });
+  const [ready, setReady] = React.useState(false);
+  const [travel, setTravel] = React.useState<Load<TravelData>>({ loading: false });
+  const [feeds, setFeeds] = React.useState<Accounts['feeds']>({ loading: false });
+  const busy = React.useRef({ travel: false, feeds: false, scan: false });
+  const at = React.useRef({ travel: 0, feeds: 0 });
+
+  React.useEffect(() => {
+    let alive = true;
+    (async () => {
+      const out: Record<AppId, string | undefined> = { travel: undefined, feeds: undefined };
+      for (const app of ['travel', 'feeds'] as AppId[]) {
+        try { const { data } = await client(app).auth.getSession(); out[app] = data.session?.user?.email ?? undefined; } catch {}
+      }
+      // Last data shown, so the panel isn't empty while the new copy loads.
+      try {
+        const [t, f] = await Promise.all([AsyncStorage.getItem(CACHE.travel), AsyncStorage.getItem(CACHE.feeds)]);
+        if (alive && t && out.travel) setTravel({ loading: false, data: JSON.parse(t) });
+        if (alive && f && out.feeds) setFeeds({ loading: false, data: JSON.parse(f) });
+      } catch {}
+      if (alive) { setEmail(out); setReady(true); }
+    })();
+    return () => { alive = false; };
+  }, []);
+
+  const doLoadTravel = React.useCallback((force = false) => {
+    if (busy.current.travel || (!force && Date.now() - at.current.travel < STALE_MS)) return;
+    busy.current.travel = true;
+    setTravel(s => ({ ...s, loading: true, error: undefined }));
+    loadTravel()
+      .then(data => { at.current.travel = Date.now(); setTravel({ loading: false, data, at: Date.now() }); AsyncStorage.setItem(CACHE.travel, JSON.stringify(data)).catch(() => {}); })
+      .catch(e => setTravel(s => ({ ...s, loading: false, error: e?.message === 'signed-out' ? 'signed-out' : 'offline' })))
+      .finally(() => { busy.current.travel = false; });
+  }, []);
+
+  const doLoadFeeds = React.useCallback((force = false) => {
+    if (busy.current.feeds || (!force && Date.now() - at.current.feeds < STALE_MS)) return;
+    busy.current.feeds = true;
+    setFeeds(s => ({ ...s, loading: true, error: undefined }));
+    loadFeeds()
+      .then(data => { at.current.feeds = Date.now(); setFeeds(s => ({ ...s, loading: false, data, at: Date.now() })); AsyncStorage.setItem(CACHE.feeds, JSON.stringify(data)).catch(() => {}); })
+      .catch(e => setFeeds(s => ({ ...s, loading: false, error: e?.message === 'signed-out' ? 'signed-out' : 'offline' })))
+      .finally(() => { busy.current.feeds = false; });
+  }, []);
+
+  const refreshAllFeeds = React.useCallback(() => {
+    if (busy.current.scan) return;
+    busy.current.scan = true;
+    scanFeeds((done, total) => setFeeds(s => ({ ...s, scanning: { done, total } })))
+      .catch(() => {})
+      .finally(() => {
+        busy.current.scan = false;
+        setFeeds(s => ({ ...s, scanning: undefined }));
+        doLoadFeeds(true);
+      });
+  }, [doLoadFeeds]);
+
+  const signIn = React.useCallback(async (app: AppId, mail: string, password: string) => {
+    try {
+      const { data, error } = await client(app).auth.signInWithPassword({ email: mail.trim(), password });
+      if (error || !data.session) return error?.message || 'Sign-in failed';
+      setEmail(e => ({ ...e, [app]: data.session!.user.email ?? mail.trim() }));
+      at.current[app] = 0;
+      if (app === 'travel') doLoadTravel(true); else doLoadFeeds(true);
+      return null;
+    } catch (e: any) {
+      return e?.message || 'No connection';
+    }
+  }, [doLoadTravel, doLoadFeeds]);
+
+  const signOut = React.useCallback(async (app: AppId) => {
+    try { await client(app).auth.signOut(); } catch {}
+    setEmail(e => ({ ...e, [app]: undefined }));
+    AsyncStorage.removeItem(CACHE[app]).catch(() => {});
+    if (app === 'travel') setTravel({ loading: false }); else setFeeds({ loading: false });
+  }, []);
+
+  const value: Accounts = { email, ready, signIn, signOut, travel, feeds, loadTravel: doLoadTravel, loadFeeds: doLoadFeeds, refreshAllFeeds };
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
