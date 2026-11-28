@@ -13,7 +13,7 @@ export type Action = { screen?: string; doing: string; setWake?: string; id?: Co
 
 export type CommandId =
   | 'clear' | 'refreshFeeds' | 'feeds' | 'travel' | 'social' | 'video'
-  | 'music' | 'mail' | 'messages' | 'ask' | 'apps' | 'settings' | 'photosApp' | 'photos' | 'openApp' | 'feedPlay' | 'feedNext' | 'feedPrev';
+  | 'music' | 'mail' | 'messages' | 'ask' | 'apps' | 'settings' | 'photosApp' | 'photos' | 'openApp' | 'feedPlay' | 'feedNext' | 'feedPrev' | 'feedClose';
 
 export type Aliases = Record<string, string[]>;
 
@@ -64,6 +64,12 @@ const RULES: Rule[] = [
     fr: 'reglages?|parametres?|configuration|apprendre|entrainement',
     es: 'ajustes|configuracion|configurar|ensenar|entrenar|entrenamiento',
     pt: 'ajustes|configuracoes|configurar|ensinar|treinar|treino',
+  } },
+  { id: 'feedClose', screen: '07-my-feeds', doing: 'doFeedClose', words: {
+    en: 'close (?:it|this|that|the (?:video|post|player))|stop(?: it| this| the video| playing)?|back to (?:the )?(?:list|feeds?)',
+    fr: 'ferme[rz]? ?(?:le|la)(?: video| post)?|arrete[rz]?|stop|retour a la liste',
+    es: 'cierra(?:lo|la)|cierra (?:el video|la publicacion)|para(?:lo)?|detener|deten|volver a la lista',
+    pt: 'fecha(?: isso| esse| o video| o post)|para[r]?|volta[r]? pra lista',
   } },
   { id: 'clear', screen: '01-home', doing: 'doClear', words: {
     en: 'hide|close|clear|home|go back|cancel|never ?mind',

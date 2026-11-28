@@ -1,6 +1,5 @@
 import 'react-native-url-polyfill/auto';
 import React from 'react';
-import { Linking } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
@@ -115,15 +114,29 @@ async function loadTravel(): Promise<TravelData | null> {
 
 // ---------- My Feeds ----------
 
-export type FeedPost = { id: string; platform: string; who: string; title: string; summary?: string; publishedAt?: string; fresh: boolean; video: boolean; url?: string };
+export type FeedPost = {
+  id: string; platform: string; who: string; title: string; summary?: string; publishedAt?: string; fresh: boolean; video: boolean; url?: string;
+  videoId?: string; body?: string; videoUrl?: string; image?: string; // what the in-panel player needs
+};
 export type FeedsData = { posts: FeedPost[]; newCount: number; lastRun?: string };
+
+/** First non-empty value from the post's own media (embedded quotes are skipped). */
+function firstMedia(media: any, pick: (m: any) => string | undefined): string | undefined {
+  if (!Array.isArray(media)) return undefined;
+  for (const m of media) {
+    if (!m || m.isEmbed || m.is_embed) continue;
+    const v = pick(m);
+    if (typeof v === 'string' && v.startsWith('http')) return v;
+  }
+  return undefined;
+}
 
 async function loadFeeds(): Promise<FeedsData> {
   const sb = client('feeds');
   const { data: u } = await sb.auth.getUser();
   if (!u.user) throw new Error('signed-out');
   const [items, fresh, runs] = await Promise.all([
-    sb.from('items').select('id, platform, title, url, channel_name, author_handle, published_at, user_status, video_id, body, item_analysis(short_summary)')
+    sb.from('items').select('id, platform, title, url, channel_name, author_handle, published_at, user_status, video_id, body, media, thumbnail_url, item_analysis(short_summary)')
       .order('published_at', { ascending: false, nullsFirst: false }).limit(6),
     sb.from('items').select('id', { count: 'exact', head: true }).or('user_status.is.null,user_status.eq.not_watched'),
     sb.from('runs').select('started_at, finished_at, status').order('started_at', { ascending: false }).limit(1),
@@ -142,6 +155,10 @@ async function loadFeeds(): Promise<FeedsData> {
       fresh: !r.user_status || r.user_status === 'not_watched',
       video: platform === 'youtube' || !!r.video_id,
       url: r.url || (platform === 'youtube' && r.video_id ? `https://www.youtube.com/watch?v=${r.video_id}` : undefined),
+      videoId: platform === 'youtube' ? r.video_id || undefined : undefined,
+      body: r.body || undefined,
+      videoUrl: firstMedia(r.media, m => m.videoUrl || m.video_url || m.hlsUrl || m.hls_url),
+      image: firstMedia(r.media, m => m.image || m.preview || m.url_image) || r.thumbnail_url || undefined,
     };
   });
   const run = runs.data?.[0];
@@ -179,8 +196,10 @@ export type Accounts = {
   feedSel: number; // which post card is highlighted (0 = first)
   moveFeed: (delta: number) => void;
   selectFeed: (index: number) => void;
-  /** Opens a post in its own app (YouTube, X, Instagram…). Returns false if it has no link. */
+  /** Plays a post inside the My Feeds panel (never in another app). */
   openFeed: (index?: number) => boolean;
+  playing: boolean; // the selected post is open in the panel's player
+  closeFeed: () => void;
   loadTravel: (force?: boolean) => void;
   loadFeeds: (force?: boolean) => void;
   refreshAllFeeds: () => void;
@@ -210,11 +229,13 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
     const posts = feedsRef.current.data?.posts ?? [];
     const idx = i ?? selRef.current;
     const post = posts[idx];
-    if (i !== undefined && post) setFeedSel(idx);
-    if (!post?.url) return false;
-    Linking.openURL(post.url).catch(() => {});
+    if (!post) return false;
+    setFeedSel(idx);
+    setPlaying(true);
     return true;
   }, []);
+  const [playing, setPlaying] = React.useState(false);
+  const closeFeed = React.useCallback(() => setPlaying(false), []);
   const at = React.useRef({ travel: 0, feeds: 0 });
 
   React.useEffect(() => {
@@ -287,6 +308,6 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
     if (app === 'travel') setTravel({ loading: false }); else setFeeds({ loading: false });
   }, []);
 
-  const value: Accounts = { email, ready, signIn, signOut, travel, feeds, loadTravel: doLoadTravel, loadFeeds: doLoadFeeds, refreshAllFeeds, feedSel, moveFeed, selectFeed, openFeed };
+  const value: Accounts = { email, ready, signIn, signOut, travel, feeds, loadTravel: doLoadTravel, loadFeeds: doLoadFeeds, refreshAllFeeds, feedSel, moveFeed, selectFeed, openFeed, playing, closeFeed };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
