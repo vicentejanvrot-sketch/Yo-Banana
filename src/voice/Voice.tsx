@@ -106,7 +106,7 @@ export function VoiceProvider({ onAction, paused = false, children }: { onAction
         // New wake phrase by voice: forget what training learned for the old one.
         updateRef.current({ wake: action.setWake, aliases: { ...s.aliases, wake: [] } });
       }
-      if (action?.screen) onActionRef.current(action);
+      if (action?.screen || action?.url) onActionRef.current(action);
       sleep();
       try { M.abort(); } catch {}
     };

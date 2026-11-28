@@ -86,7 +86,9 @@ function Hud() {
   useEffect(() => { if (loaded && !settings.setupDone) setSettingsOpen(true); }, [loaded]);
 
   const accounts = useAccounts();
-  const onAction = (a: { id?: string; screen?: string }) => {
+  const onAction = (a: { id?: string; screen?: string; url?: string }) => {
+    // "open Spotify": hand over to the phone's own app (Yo Banana stops listening until you come back).
+    if (a.url) { Linking.openURL(a.url).catch(() => {}); return; }
     // Feeds are scanned for new posts only when you ask, never on their own.
     if (a.id === 'refreshFeeds') accounts?.refreshAllFeeds();
     if (a.screen) goTo(a.screen);
