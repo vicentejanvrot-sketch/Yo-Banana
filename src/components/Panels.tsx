@@ -1,0 +1,227 @@
+import React from 'react';
+import { View } from 'react-native';
+import Svg, { Defs, LinearGradient, Stop, Rect, Circle, Path } from 'react-native-svg';
+import { C, T } from '../theme';
+import { HText, Panel, Label, SayHint, Divider } from './Primitives';
+import { Icon, IconName } from './Icon';
+
+const TABS: { icon: IconName; label: string; color: string }[] = [
+  { icon: 'globe', label: 'Browser', color: C.cyan },
+  { icon: 'mail', label: 'Mail', color: C.cyan },
+  { icon: 'plane', label: 'Travel One', color: C.yellow },
+  { icon: 'feed', label: 'My Feeds', color: C.yellow },
+];
+
+/** Tabs at the top of the side panel. Switch by voice: "switch to Mail". */
+export function PanelTabs({ active }: { active: string }) {
+  return (
+    <View style={{ flexDirection: 'row', marginBottom: 16 }}>
+      {TABS.map(t => {
+        const on = t.label === active;
+        return (
+          <View key={t.label} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, marginRight: 10, borderRadius: 999, borderWidth: on ? 3 : 1.5, borderColor: on ? t.color : 'rgba(92,225,255,0.45)' }}>
+            <Icon name={t.icon} color={on ? t.color : C.cyan} size={22} />
+            <HText style={{ fontSize: 17, marginLeft: 6, color: on ? t.color : C.cyan, fontWeight: on ? '700' : '500' }}>{t.label}</HText>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Right-hand side panel, 620 wide. Leaves the centre and left side clear. */
+export function SidePanel({ color, tab, footer, children, height = 980 }: { color: string; tab?: string; footer?: string; children: React.ReactNode; height?: number }) {
+  return (
+    <Panel color={color} style={{ width: 620, height, paddingHorizontal: 28, paddingVertical: 22 }}>
+      {tab ? <PanelTabs active={tab} /> : null}
+      <View style={{ flex: 1 }}>{children}</View>
+      {footer ? (<><View style={{ height: 1.5, backgroundColor: color, opacity: 0.4, marginBottom: 14 }} /><SayHint>{footer}</SayHint></>) : null}
+    </Panel>
+  );
+}
+
+/** Collapsed panel: a small pill at the edge after "hide panel". */
+export function PanelPill({ icon, label, color }: { icon: IconName; label: string; color: string }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 2, borderColor: color, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 }}>
+      <Icon name={icon} color={color} size={26} />
+      <HText style={{ fontSize: T.tiny, color, marginLeft: 8, fontWeight: '700' }}>{label}</HText>
+    </View>
+  );
+}
+
+const LEGS = [
+  ['Sun 29', 'YEG → Toronto', 'AC 166 · 7:05 AM · Gate 52'],
+  ['Sun 29', 'Toronto → Lisbon', 'TP 258 · 8:40 PM · Seat 23A'],
+  ['Mon 30', 'Check in', 'Casa do Bairro · from 3 PM'],
+  ['Tue 1', 'Tour', 'Alfama walking tour · 10 AM'],
+];
+
+/** Travel One: data from the Travel One account, drawn by Yo Banana. */
+export function TravelPanel() {
+  return (
+    <SidePanel color={C.yellow} tab="Travel One" footer="“next day” · “show map” · “switch to Mail” · “hide panel”">
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+        <View><Label>NEXT TRIP</Label><HText style={{ fontSize: 36, fontWeight: '800', color: C.yellow }}>Lisbon, Portugal</HText></View>
+        <HText style={{ fontSize: 22, color: C.green, fontWeight: '700' }}>in 2 days</HText>
+      </View>
+      <View style={{ marginTop: 12 }}>
+        {LEGS.map(([d, a, b], i) => (
+          <View key={i} style={{ flexDirection: 'row', paddingVertical: 14, borderTopWidth: 1.5, borderTopColor: 'rgba(255,210,63,0.3)' }}>
+            <HText style={{ width: 84, fontSize: 19, color: C.cyan, fontWeight: '600' }}>{d}</HText>
+            <View><HText style={{ fontSize: 23, fontWeight: '700' }}>{a}</HText><HText style={{ fontSize: 19, color: C.cyan }}>{b}</HText></View>
+          </View>
+        ))}
+      </View>
+      <Panel color={C.green} style={{ padding: 14, borderRadius: 14, borderWidth: 2, marginTop: 12 }}>
+        <HText style={{ fontSize: 21, color: C.green }}>Packing: 12 of 18 done · Passport ✓ · Adapter ✗</HText>
+      </Panel>
+    </SidePanel>
+  );
+}
+
+const PLATFORM: Record<string, { short: string; color: string }> = {
+  youtube: { short: 'YT', color: '#FF8A84' }, linkedin: { short: 'in', color: '#7FB8FF' },
+  instagram: { short: 'IG', color: '#FF7AB2' }, x: { short: 'X', color: C.white }, reddit: { short: 'r/', color: '#FF9A5C' },
+};
+const POSTS = [
+  { p: 'youtube', who: 'Gadget Lab', ago: '2h', sum: 'Hands-on with three new AR glasses; birdbath screens still win on brightness.', video: true },
+  { p: 'linkedin', who: 'Ana Ribeiro · PM', ago: '5h', sum: 'Agents will reshape how teams plan sprints; shares 3 lessons from early pilots.' },
+  { p: 'instagram', who: '@lisbon.eats', ago: '8h', sum: 'Five pastel de nata spots ranked; the winner is a 10-minute walk from Alfama.', video: true },
+  { p: 'reddit', who: 'r/reactnative', ago: '1d', sum: 'Expo SDK update makes external display support easier for iOS apps.' },
+];
+
+/** My Feeds: items and AI summaries from the My Feeds database. Never refreshes on its own. */
+export function FeedsPanel({ selected = 0, reading = false }: { selected?: number; reading?: boolean }) {
+  return (
+    <SidePanel color={C.yellow} tab="My Feeds" footer="“read it” · “next” · “like it” · “save for later” · “play video” · “refresh all feeds”">
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Label>TECH & TRAVEL · 4 NEW</Label>
+        <HText style={{ fontSize: T.tiny, color: C.cyan }}>last refresh 7:05 AM</HText>
+      </View>
+      {POSTS.map((it, i) => {
+        const pm = PLATFORM[it.p]; const on = i === selected;
+        return (
+          <View key={i} style={{ flexDirection: 'row', paddingVertical: 14, paddingHorizontal: on ? 12 : 0, marginTop: 8, borderRadius: 14, borderWidth: on ? 2.5 : 0, borderColor: C.yellow, borderTopWidth: on ? 2.5 : 1.5, borderTopColor: on ? C.yellow : C.dimLine }}>
+            <View style={{ width: 46, height: 46, borderRadius: 12, borderWidth: 2, borderColor: pm.color, alignItems: 'center', justifyContent: 'center' }}>
+              <HText style={{ fontSize: 18, fontWeight: '800', color: pm.color }}>{pm.short}</HText>
+            </View>
+            <View style={{ flex: 1, marginLeft: 14 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <HText style={{ fontSize: 21, fontWeight: '700', color: pm.color }}>{it.who}{it.video ? '  ▶' : ''}</HText>
+                <HText style={{ fontSize: 17, color: C.cyan }}>{it.ago}</HText>
+              </View>
+              <HText style={{ fontSize: 20, lineHeight: 27, marginTop: 2 }}>{it.sum}</HText>
+            </View>
+          </View>
+        );
+      })}
+      {reading ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 16 }}>
+          <Icon name="music" color={C.green} size={26} />
+          <HText style={{ fontSize: T.small, color: C.green, marginLeft: 10 }}>Reading aloud: “Hands-on with three new AR glasses…”</HText>
+        </View>
+      ) : null}
+    </SidePanel>
+  );
+}
+
+const MAILS = [
+  ['Air Canada', 'Your trip to Lisbon: check-in open', '7:40 PM', C.yellow],
+  ['Mom', 'Dinner Sunday?', '6:12 PM', C.green],
+  ['Rork', 'Your build finished', '3:05 PM', C.cyan],
+  ['Bank', 'Statement ready', '1:30 PM', C.cyan],
+];
+
+/** Gmail inbox, connected with a Google app password. Syncs with Apple Mail. */
+export function MailPanel({ height = 470 }: { height?: number }) {
+  return (
+    <SidePanel color={C.cyan} tab="Mail" height={height}>
+      <Label>GMAIL · INBOX · 4 UNREAD</Label>
+      {MAILS.map(([n, s, t, c], i) => (
+        <View key={i} style={{ paddingVertical: 10, borderTopWidth: 1.5, borderTopColor: C.dimLine, marginTop: i ? 0 : 8 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <HText style={{ fontSize: 22, fontWeight: '700', color: c as string }}>{n}</HText>
+            <HText style={{ fontSize: 17, color: C.cyan }}>{t}</HText>
+          </View>
+          <HText style={{ fontSize: 20 }}>{s}</HText>
+        </View>
+      ))}
+    </SidePanel>
+  );
+}
+
+/** Opened email with voice reply and confirmation. */
+export function MailReadPanel({ height = 470 }: { height?: number }) {
+  return (
+    <SidePanel color={C.cyan} tab="Mail" height={height} footer="“send it” · “change it” · “cancel”">
+      <HText style={{ fontSize: 24, fontWeight: '700', color: C.green }}>Mom · Dinner Sunday?</HText>
+      <HText style={{ fontSize: 21, lineHeight: 30, marginTop: 8 }}>Hi! Are you free for dinner Sunday at 6? Dad is making lasagna.</HText>
+      <Divider />
+      <Label color={C.yellow}>YOUR REPLY · READY TO SEND?</Label>
+      <HText style={{ fontSize: 22, marginTop: 6, color: C.yellow }}>“Sounds good, see you Sunday!”</HText>
+    </SidePanel>
+  );
+}
+
+/** Web page in reader mode: text only, so a white website doesn't block the view. */
+export function BrowserPanel({ height = 490 }: { height?: number }) {
+  return (
+    <SidePanel color={C.cyan} height={height} footer="“scroll” · “read it to me” · “full page” (only when stopped)">
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+        <Icon name="globe" color={C.cyan} size={26} /><Label style={{ marginLeft: 10 }}>BROWSER · READER VIEW</Label>
+      </View>
+      <View style={{ borderWidth: 1.5, borderColor: 'rgba(92,225,255,0.5)', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6 }}>
+        <HText style={{ fontSize: 17, color: C.cyan }}>weather.gc.ca · Edmonton</HText>
+      </View>
+      <HText style={{ fontSize: 26, fontWeight: '800', color: C.yellow, marginTop: 14 }}>7-day forecast</HText>
+      <HText style={{ fontSize: 20, lineHeight: 30, marginTop: 6 }}>Sat: Cloudy, high 3, low −6{'\n'}Sun: Light snow, 2 to 4 cm, high −1{'\n'}Mon: Sunny, high −4</HText>
+    </SidePanel>
+  );
+}
+
+/** Ask AI answer panel. */
+export function AskAIPanel() {
+  const recs = [['1. Sunny Side Café', '4.6★ · 6 min · eggs, coffee, quiet'], ['2. The Corner Nosh', '4.5★ · 9 min · busy, go early'], ['3. Crêpe House', '4.4★ · 8 min · crêpes, takes reservations']];
+  return (
+    <SidePanel color={C.purple} footer="“directions to number 1” · “save to Travel One” · “close”">
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <Icon name="spark" color={C.purple} size={46} />
+        <HText style={{ fontSize: 30, fontWeight: '800', color: C.purple, marginLeft: 14 }}>Ask AI</HText>
+      </View>
+      <Panel color={C.green} style={{ marginTop: 20, padding: 16, borderRadius: 16, borderWidth: 2 }}>
+        <HText style={{ fontSize: 24, color: C.green }}>“Yo Banana, find a good brunch spot near me for tomorrow”</HText>
+      </Panel>
+      <HText style={{ fontSize: 24, lineHeight: 34, marginTop: 22 }}>Here are 3 within a 10 minute walk, open Sunday at 9:</HText>
+      {recs.map(([a, b]) => (
+        <View key={a} style={{ marginTop: 16 }}>
+          <HText style={{ fontSize: 23, fontWeight: '700', color: C.yellow }}>{a}</HText>
+          <HText style={{ fontSize: 22, color: C.cyan }}>{b}</HText>
+        </View>
+      ))}
+    </SidePanel>
+  );
+}
+
+/** YouTube in a corner box. Real app: YouTube's official embedded player (its own buttons). */
+export function VideoCorner({ mini = false }: { mini?: boolean }) {
+  const w = mini ? 240 : 576, h = mini ? 135 : 324;
+  return (
+    <View style={{ width: w + 8 }}>
+      <View style={{ borderWidth: 3, borderColor: C.red, borderRadius: 16, overflow: 'hidden' }}>
+        <Svg width={w} height={h} viewBox="0 0 576 324">
+          <Defs><LinearGradient id="vs" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#ff9a5a" /><Stop offset=".55" stopColor="#ffd27a" /><Stop offset="1" stopColor="#3a6aa0" /></LinearGradient></Defs>
+          <Rect width={576} height={324} fill="url(#vs)" /><Circle cx={380} cy={150} r={46} fill="#fff3c4" />
+          <Path d="M0 230 L120 140 L210 210 L320 120 L460 220 L576 170 L576 324 L0 324z" fill="#2c3e66" />
+          <Path d="M0 270 L150 210 L300 260 L450 215 L576 250 L576 324 L0 324z" fill="#1d2b4a" />
+          <Rect x={0} y={300} width={576} height={24} fill="#000" opacity={0.55} /><Rect x={14} y={310} width={210} height={5} rx={2} fill="#ff4d4d" /><Rect x={224} y={310} width={338} height={5} rx={2} fill="#bbb" />
+        </Svg>
+      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 }}>
+        <HText style={{ fontSize: mini ? 17 : 21, color: C.red, fontWeight: '700' }}>{mini ? 'YouTube · 3:12' : 'YouTube · Sunset timelapse 4K'}</HText>
+        {!mini && <HText style={{ fontSize: 21, color: C.cyan }}>3:12 / 8:40</HText>}
+      </View>
+      {!mini && <SayHint style={{ marginTop: 6, fontSize: 19 }}>“pause” · “minimize video” · “listen only” · “close video”</SayHint>}
+    </View>
+  );
+}
