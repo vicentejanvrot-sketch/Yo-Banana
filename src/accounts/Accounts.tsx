@@ -1,5 +1,6 @@
 import 'react-native-url-polyfill/auto';
 import React from 'react';
+import { Linking } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
@@ -114,7 +115,7 @@ async function loadTravel(): Promise<TravelData | null> {
 
 // ---------- My Feeds ----------
 
-export type FeedPost = { id: string; platform: string; who: string; title: string; summary?: string; publishedAt?: string; fresh: boolean; video: boolean };
+export type FeedPost = { id: string; platform: string; who: string; title: string; summary?: string; publishedAt?: string; fresh: boolean; video: boolean; url?: string };
 export type FeedsData = { posts: FeedPost[]; newCount: number; lastRun?: string };
 
 async function loadFeeds(): Promise<FeedsData> {
@@ -122,7 +123,7 @@ async function loadFeeds(): Promise<FeedsData> {
   const { data: u } = await sb.auth.getUser();
   if (!u.user) throw new Error('signed-out');
   const [items, fresh, runs] = await Promise.all([
-    sb.from('items').select('id, platform, title, channel_name, author_handle, published_at, user_status, video_id, body, item_analysis(short_summary)')
+    sb.from('items').select('id, platform, title, url, channel_name, author_handle, published_at, user_status, video_id, body, item_analysis(short_summary)')
       .order('published_at', { ascending: false, nullsFirst: false }).limit(6),
     sb.from('items').select('id', { count: 'exact', head: true }).or('user_status.is.null,user_status.eq.not_watched'),
     sb.from('runs').select('started_at, finished_at, status').order('started_at', { ascending: false }).limit(1),
@@ -140,6 +141,7 @@ async function loadFeeds(): Promise<FeedsData> {
       publishedAt: r.published_at || undefined,
       fresh: !r.user_status || r.user_status === 'not_watched',
       video: platform === 'youtube' || !!r.video_id,
+      url: r.url || (platform === 'youtube' && r.video_id ? `https://www.youtube.com/watch?v=${r.video_id}` : undefined),
     };
   });
   const run = runs.data?.[0];
@@ -174,6 +176,11 @@ export type Accounts = {
   signOut: (app: AppId) => Promise<void>;
   travel: Load<TravelData>;
   feeds: Load<FeedsData> & { scanning?: { done: number; total: number } };
+  feedSel: number; // which post card is highlighted (0 = first)
+  moveFeed: (delta: number) => void;
+  selectFeed: (index: number) => void;
+  /** Opens a post in its own app (YouTube, X, Instagram…). Returns false if it has no link. */
+  openFeed: (index?: number) => boolean;
   loadTravel: (force?: boolean) => void;
   loadFeeds: (force?: boolean) => void;
   refreshAllFeeds: () => void;
@@ -191,6 +198,23 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
   const [travel, setTravel] = React.useState<Load<TravelData>>({ loading: false });
   const [feeds, setFeeds] = React.useState<Accounts['feeds']>({ loading: false });
   const busy = React.useRef({ travel: false, feeds: false, scan: false });
+  const [feedSel, setFeedSel] = React.useState(0);
+  const feedsRef = React.useRef(feeds);
+  feedsRef.current = feeds;
+  const selRef = React.useRef(0);
+  selRef.current = feedSel;
+  const shown = () => Math.min(5, feedsRef.current.data?.posts.length ?? 0);
+  const moveFeed = React.useCallback((d: number) => { const n = shown(); if (n) setFeedSel(i => (i + d + n) % n); }, []);
+  const selectFeed = React.useCallback((i: number) => { const n = shown(); if (n) setFeedSel(Math.max(0, Math.min(n - 1, i))); }, []);
+  const openFeed = React.useCallback((i?: number) => {
+    const posts = feedsRef.current.data?.posts ?? [];
+    const idx = i ?? selRef.current;
+    const post = posts[idx];
+    if (i !== undefined && post) setFeedSel(idx);
+    if (!post?.url) return false;
+    Linking.openURL(post.url).catch(() => {});
+    return true;
+  }, []);
   const at = React.useRef({ travel: 0, feeds: 0 });
 
   React.useEffect(() => {
@@ -263,6 +287,6 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
     if (app === 'travel') setTravel({ loading: false }); else setFeeds({ loading: false });
   }, []);
 
-  const value: Accounts = { email, ready, signIn, signOut, travel, feeds, loadTravel: doLoadTravel, loadFeeds: doLoadFeeds, refreshAllFeeds };
+  const value: Accounts = { email, ready, signIn, signOut, travel, feeds, loadTravel: doLoadTravel, loadFeeds: doLoadFeeds, refreshAllFeeds, feedSel, moveFeed, selectFeed, openFeed };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

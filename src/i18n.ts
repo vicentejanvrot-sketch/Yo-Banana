@@ -57,6 +57,9 @@ const en = {
   doVideo: 'Playing in the corner',
   doMusic: 'Playing in the background',
   doOpenApp: (n: string) => `Opening ${n}`,
+  doFeedPlay: 'Opening the post',
+  doFeedNext: 'Next post',
+  doFeedPrev: 'Previous post',
   appMissing: (n: string) => `${n} isn’t installed on this phone`,
   doMail: 'Opening Mail and Browser',
   doMessages: 'Showing messages',
@@ -126,7 +129,7 @@ const en = {
   scanning: (d: number, n: number) => `Refreshing feed ${Math.min(d + 1, n)} of ${n}…`,
   feedsEmpty: 'No posts yet. Say “refresh all feeds”.',
   travelHint: '“my feeds” · “hide”',
-  feedsHint: '“refresh all feeds” · “open Travel One” · “hide”',
+  feedsHint: '“next” · “play it” · “play number 2” · “refresh all feeds”',
 };
 
 export type Strings = typeof en;
@@ -162,6 +165,9 @@ const fr: Strings = {
   doVideo: 'Lecture dans le coin',
   doMusic: 'Lecture en arrière-plan',
   doOpenApp: (n) => `Ouverture de ${n}`,
+  doFeedPlay: 'Ouverture du post',
+  doFeedNext: 'Post suivant',
+  doFeedPrev: 'Post précédent',
   appMissing: (n) => `${n} n’est pas installé`,
   doMail: 'Ouverture de Mail et du navigateur',
   doMessages: 'Affichage des messages',
@@ -228,7 +234,7 @@ const fr: Strings = {
   scanning: (d, n) => `Actualisation du flux ${Math.min(d + 1, n)} sur ${n}…`,
   feedsEmpty: 'Aucun post. Dites « actualise tous les flux ».',
   travelHint: '« mes actus » · « cacher »',
-  feedsHint: '« actualise tous les flux » · « ouvre Travel One » · « cacher »',
+  feedsHint: '« suivant » · « lance-le » · « ouvre le deuxième » · « actualise tous les flux »',
 };
 
 const es: Strings = {
@@ -262,6 +268,9 @@ const es: Strings = {
   doVideo: 'Reproduciendo en la esquina',
   doMusic: 'Reproduciendo en segundo plano',
   doOpenApp: (n) => `Abriendo ${n}`,
+  doFeedPlay: 'Abriendo la publicación',
+  doFeedNext: 'Siguiente publicación',
+  doFeedPrev: 'Publicación anterior',
   appMissing: (n) => `${n} no está instalado`,
   doMail: 'Abriendo Correo y Navegador',
   doMessages: 'Mostrando mensajes',
@@ -328,7 +337,7 @@ const es: Strings = {
   scanning: (d, n) => `Actualizando feed ${Math.min(d + 1, n)} de ${n}…`,
   feedsEmpty: 'Aún no hay publicaciones. Di “actualiza todos los feeds”.',
   travelHint: '“mis noticias” · “ocultar”',
-  feedsHint: '“actualiza todos los feeds” · “abre Travel One” · “ocultar”',
+  feedsHint: '“siguiente” · “ábrelo” · “abre el segundo” · “actualiza todos los feeds”',
 };
 
 const pt: Strings = {
@@ -362,6 +371,9 @@ const pt: Strings = {
   doVideo: 'Tocando no canto',
   doMusic: 'Tocando em segundo plano',
   doOpenApp: (n) => `Abrindo ${n}`,
+  doFeedPlay: 'Abrindo o post',
+  doFeedNext: 'Próximo post',
+  doFeedPrev: 'Post anterior',
   appMissing: (n) => `${n} não está instalado`,
   doMail: 'Abrindo E-mail e Navegador',
   doMessages: 'Mostrando mensagens',
@@ -428,7 +440,7 @@ const pt: Strings = {
   scanning: (d, n) => `Atualizando feed ${Math.min(d + 1, n)} de ${n}…`,
   feedsEmpty: 'Nenhum post ainda. Diga “atualiza todos os feeds”.',
   travelHint: '“minhas notícias” · “esconder”',
-  feedsHint: '“atualiza todos os feeds” · “abre o Travel One” · “esconder”',
+  feedsHint: '“próximo” · “abre esse” · “abre o segundo” · “atualiza todos os feeds”',
 };
 
 export const STRINGS: Record<Lang, Strings> = { en, fr, es, pt };

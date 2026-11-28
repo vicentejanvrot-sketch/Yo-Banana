@@ -1,5 +1,5 @@
 import React from 'react';
-import { View } from 'react-native';
+import { View, Pressable } from 'react-native';
 import Svg, { Defs, LinearGradient, Stop, Rect, Circle, Path } from 'react-native-svg';
 import { C, T } from '../theme';
 import { HText, Panel, Label, SayHint, Divider } from './Primitives';
@@ -130,7 +130,7 @@ function ago(iso?: string) {
 }
 
 /** My Feeds: your latest posts and their AI summaries. Scans for new posts only on "refresh all feeds". */
-export function FeedsPanel({ selected = 0 }: { selected?: number; reading?: boolean }) {
+export function FeedsPanel(_: { reading?: boolean }) {
   const acc = useAccounts();
   const { t } = useSettings();
   React.useEffect(() => { if (acc?.email.feeds) acc.loadFeeds(); }, [acc?.email.feeds]);
@@ -151,11 +151,14 @@ export function FeedsPanel({ selected = 0 }: { selected?: number; reading?: bool
       </View>
       {d.posts.length ? d.posts.slice(0, 5).map((it, i) => {
         const pm = PLATFORM[it.platform] ?? { short: it.platform.slice(0, 2).toUpperCase(), color: C.cyan };
-        const on = i === selected;
+        const on = i === (acc?.feedSel ?? 0);
         return (
-          <View key={it.id} style={{ flexDirection: 'row', paddingVertical: 12, paddingHorizontal: on ? 12 : 0, marginTop: 8, borderRadius: 14, borderWidth: on ? 2.5 : 0, borderColor: C.yellow, borderTopWidth: on ? 2.5 : 1.5, borderTopColor: on ? C.yellow : C.dimLine }}>
-            <View style={{ width: 46, height: 46, borderRadius: 12, borderWidth: 2, borderColor: pm.color, alignItems: 'center', justifyContent: 'center' }}>
-              <HText style={{ fontSize: 18, fontWeight: '800', color: pm.color }}>{pm.short}</HText>
+          <Pressable key={it.id} onPress={() => acc?.openFeed(i)} style={{ flexDirection: 'row', paddingVertical: 12, paddingHorizontal: on ? 12 : 0, marginTop: 8, borderRadius: 14, borderWidth: on ? 2.5 : 0, borderColor: C.yellow, borderTopWidth: on ? 2.5 : 1.5, borderTopColor: on ? C.yellow : C.dimLine }}>
+            <View style={{ alignItems: 'center' }}>
+              <HText style={{ fontSize: 18, fontWeight: '800', color: on ? C.yellow : C.cyan, marginBottom: 2 }}>{i + 1}</HText>
+              <View style={{ width: 46, height: 46, borderRadius: 12, borderWidth: 2, borderColor: pm.color, alignItems: 'center', justifyContent: 'center' }}>
+                <HText style={{ fontSize: 18, fontWeight: '800', color: pm.color }}>{pm.short}</HText>
+              </View>
             </View>
             <View style={{ flex: 1, marginLeft: 14 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -164,7 +167,7 @@ export function FeedsPanel({ selected = 0 }: { selected?: number; reading?: bool
               </View>
               <HText numberOfLines={2} style={{ fontSize: 20, lineHeight: 27, marginTop: 2 }}>{it.summary || it.title}</HText>
             </View>
-          </View>
+          </Pressable>
         );
       }) : <PanelNote text={t.feedsEmpty} />}
     </>
