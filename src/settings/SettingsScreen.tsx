@@ -5,7 +5,7 @@ import { C, T, font } from '../theme';
 import { HText, Panel, Label, SayHint } from '../components/Primitives';
 import { LANGS, speechLocale } from '../i18n';
 import { useSettings, DEFAULT_WAKE } from './Settings';
-import { TRAINING, findWake, parseCommand, tidy, tidyPhrase, CommandId } from '../voice/commands';
+import { TRAINING, findWake, parseCommand, tidy, tidyPhrase, aliasCore, CommandId } from '../voice/commands';
 
 /**
  * Settings, shown on the phone screen (and mirrored to the glasses):
@@ -233,7 +233,9 @@ function Teach({ onDone }: { onDone: () => void }) {
       const got = parseCommand(text, s.lang, tr, s.aliases);
       known = !!want && !!got && got.screen === want.screen;
     }
-    if (!known && heard.length <= 40) addAlias(step.key, heard);
+    // Only learn phrases with something specific in them ("open" alone would catch other commands).
+    const useful = step.key === 'wake' ? heard : aliasCore(heard);
+    if (!known && useful && heard.length <= 40) addAlias(step.key, heard);
     setResult({ heard: text.trim(), kind: known ? 'known' : 'learned' });
   }, [addAlias]);
 

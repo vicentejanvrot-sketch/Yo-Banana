@@ -158,13 +158,30 @@ export function matchBuiltIn(raw: string, lang: Lang): CommandId | null {
 }
 
 /** Which command a trained phrase points to (longest match wins). */
+/** Words that appear in many commands, in all four languages: they say nothing about which command was meant. */
+const FILLER = new Set(
+  ('open show play put start go to the a an my me please now app ' +
+   'ouvre ouvrir montre affiche joue mets lance le la les l un une mes mon ma moi stp ' +
+   'abre abrir muestra pon reproduce el los las un una mis mi me por favor ' +
+   'mostra toca coloca o os as um uma meus minhas meu minha pra para')
+    .split(' '),
+);
+
+/** A trained phrase without filler words; empty if nothing specific is left. */
+export function aliasCore(p: string): string {
+  return tidy(p).split(' ').filter(w => w && !FILLER.has(w)).join(' ');
+}
+
 function matchAlias(raw: string, aliases: Aliases): CommandId | null {
   const said = ` ${tidy(raw)} `;
   let best: { id: CommandId; len: number } | null = null;
   for (const [id, list] of Object.entries(aliases)) {
     if (id === 'wake') continue;
     for (const p of list) {
-      if (p && said.includes(` ${p} `) && (!best || p.length > best.len)) best = { id: id as CommandId, len: p.length };
+      // Match on the specific words only: a phrase like "open" (training heard just that
+      // for "open mail") must not catch "open trouble one".
+      const core = aliasCore(p);
+      if (core && said.includes(` ${core} `) && (!best || core.length > best.len)) best = { id: id as CommandId, len: core.length };
     }
   }
   return best?.id ?? null;
