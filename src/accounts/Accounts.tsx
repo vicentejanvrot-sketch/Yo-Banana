@@ -17,10 +17,11 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 export type AppId = 'travel' | 'feeds';
 
+// My Feeds uses its public anon key (the same one the My Feeds app ships; its newer publishable key is not enabled).
 // Publishable keys: meant to ship inside apps, they only allow what each database's row rules allow.
 const CONF: Record<AppId, { url: string; key: string }> = {
   travel: { url: 'https://vosccxgxfzqdguhhoczi.supabase.co', key: 'sb_publishable_G8GKAq2SScFKPSAFVEMoag_gP1rLpD6' },
-  feeds: { url: 'https://wavkxbkirkyjwtnszmya.supabase.co', key: 'sb_publishable_Y3Z7eeOC2V3upsgO9nYJPw_sSNwJI-b' },
+  feeds: { url: 'https://wavkxbkirkyjwtnszmya.supabase.co', key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Indhdmt4Ymtpcmt5and0bnN6bXlhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjkyMjQxNjcsImV4cCI6MjA4NDgwMDE2N30.kBXxvf6bPTx7DuFD_PRMTmcOzKCv9rJmVonl_rTAPiE' },
 };
 
 const clients: Partial<Record<AppId, SupabaseClient>> = {};
