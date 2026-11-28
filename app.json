@@ -18,7 +18,7 @@
         "UIStatusBarHidden": true,
         "UIViewControllerBasedStatusBarAppearance": false,
         "ITSAppUsesNonExemptEncryption": false,
-        "NSPhotoLibraryUsageDescription": "Yo Banana doesn't use your photos. This is required by a voice add-on the app includes.",
+        "NSPhotoLibraryUsageDescription": "Yo Banana shows your latest photos and videos in a side panel when you ask.",
         "NSPhotoLibraryAddUsageDescription": "Yo Banana doesn't save to your photos. This is required by a voice add-on the app includes."
       }
     },
@@ -80,6 +80,14 @@
           "androidSpeechServicePackages": [
             "com.google.android.googlequicksearchbox"
           ]
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Yo Banana shows your latest photos and videos in a side panel when you ask.",
+          "savePhotosPermission": "Yo Banana doesn't save to your photos. This is required by a voice add-on the app includes.",
+          "isAccessMediaLocationEnabled": false
         }
       ]
     ],

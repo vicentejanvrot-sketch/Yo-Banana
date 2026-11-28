@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, View, useWindowDimensions, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { Linking } from 'react-native';
 import { useKeepAwake } from 'expo-keep-awake';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { SCREENS } from './src/screens';
@@ -21,6 +22,12 @@ import { SettingsScreen } from './src/settings/SettingsScreen';
  * Tap anywhere for the next screen, long-press to go back to Home
  * (long-press on Home, or say "settings", opens Settings).
  */
+/** Opens the phone's own Photos / Gallery app (full screen, like any other app). */
+function openPhotosApp() {
+  const url = Platform.OS === 'ios' ? 'photos-redirect://' : 'content://media/external/images/media';
+  Linking.openURL(url).catch(() => {});
+}
+
 export default function App() {
   return (
     <SettingsProvider>
@@ -54,6 +61,7 @@ function Hud() {
 
   const goTo = React.useCallback((id: string) => {
     if (id === 'settings') { setSettingsOpen(true); return; }
+    if (id === 'photos-app') { openPhotosApp(); return; }
     const i = SCREENS.findIndex(s => s.id === id);
     if (i >= 0) setIndex(i);
   }, []);
