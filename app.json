@@ -2,7 +2,7 @@
   "expo": {
     "name": "Yo Banana",
     "slug": "yo-banana",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "landscape",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -68,6 +68,16 @@
         "expo-sensors",
         {
           "motionPermission": "Yo Banana checks whether you are walking, to keep your view clear."
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Yo Banana listens for your voice commands.",
+          "speechRecognitionPermission": "Yo Banana turns your voice commands into text.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox"
+          ]
         }
       ]
     ],
