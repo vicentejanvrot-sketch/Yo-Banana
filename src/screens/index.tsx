@@ -5,6 +5,7 @@ import { HudFrame } from '../components/HudFrame';
 import { HText, Panel, SayHint, DifferentTag } from '../components/Primitives';
 import { Icon } from '../components/Icon';
 import { ClockWeather, CompassStrip, MapBlock, MicStatus, AppDock, NowPlaying, MessageBanner, CallBanner, SafetyNote } from '../components/Widgets';
+import { PhotosPanel } from '../components/PhotosPanel';
 import { TravelPanel, FeedsPanel, MailReadPanel, MailPanel, BrowserPanel, AskAIPanel, VideoCorner, PanelPill } from '../components/Panels';
 
 // The always-on glance layer shared by every screen.
@@ -49,6 +50,9 @@ export const SCREENS: ScreenDef[] = [
 
   { id: '09-ask-ai', panel: true, title: 'Ask AI', sub: 'Ask anything. The answer appears on the right and can be read aloud.', mode: 'Stopped',
     render: () => <HudFrame {...baseSmall} right={<AskAIPanel />} /> },
+
+  { id: '11-photos', panel: true, title: 'Photos', sub: 'Your latest photos and videos at the side. Say “open Photos app” for full screen.', mode: 'Walking',
+    render: () => <HudFrame {...baseSmall} right={<PhotosPanel />} /> },
 
   { id: '10-social-warning', title: 'Opening Instagram while walking', sub: 'Social apps take the whole view, so Yo Banana asks first.', mode: 'Walking',
     render: () => <HudFrame {...base}

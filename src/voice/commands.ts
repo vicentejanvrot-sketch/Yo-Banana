@@ -13,7 +13,7 @@ export type Action = { screen?: string; doing: string; setWake?: string };
 
 export type CommandId =
   | 'clear' | 'refreshFeeds' | 'feeds' | 'travel' | 'social' | 'video'
-  | 'music' | 'mail' | 'messages' | 'ask' | 'apps' | 'settings';
+  | 'music' | 'mail' | 'messages' | 'ask' | 'apps' | 'settings' | 'photosApp' | 'photos';
 
 export type Aliases = Record<string, string[]>;
 
@@ -86,6 +86,18 @@ const RULES: Rule[] = [
     fr: 'travel ?one|voyages?|vols?|hotels?|itineraire|sejour',
     es: 'travel ?one|viajes?|vuelos?|hotel(?:es)?|itinerario',
     pt: 'travel ?one|viage[mn]s?|voos?|hote(?:l|is)|roteiro|itinerario',
+  } },
+  { id: 'photosApp', screen: 'photos-app', doing: 'doPhotosApp', words: {
+    en: '(?:photos?|gallery|pictures?) app|app (?:for )?photos?|open (?:the )?photos app',
+    fr: '(?:app|appli|application) (?:des )?photos?|ouvre[rz]? (?:l )?app(?:li)? photos?',
+    es: '(?:app|aplicacion) (?:de )?fotos|(?:la )?app fotos',
+    pt: '(?:app|aplicativo) (?:de |das )?fotos|o app fotos',
+  } },
+  { id: 'photos', screen: '11-photos', doing: 'doPhotos', words: {
+    en: 'photos?|pictures?|pics|gallery|camera roll|my videos',
+    fr: 'photos?|images|galerie|pellicule|mes videos',
+    es: 'fotos?|imagenes|galeria|carrete|mis videos',
+    pt: 'fotos?|imagens|galeria|rolo da camera|meus videos',
   } },
   { id: 'social', screen: '10-social-warning', doing: 'doSocial', words: {
     en: 'instagram|facebook|tik ?tok|linkedin|twitter|threads',
