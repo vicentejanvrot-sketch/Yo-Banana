@@ -1,9 +1,10 @@
 import React from 'react';
 import { AppState, Platform } from 'react-native';
 import { findWake, parseCommand, CONTEXT_WORDS, Action } from './commands';
+import { useSettings } from '../settings/Settings';
 
 /**
- * Always-on listening for "Yo Banana, <command>".
+ * Always-on listening for "<wake phrase>, <command>" ("Yo Banana" unless changed).
  *
  * Uses Apple's speech recogniser (on-device when the phone supports it) in
  * continuous mode. iOS ends a listening session now and then, so we simply
@@ -13,7 +14,7 @@ import { findWake, parseCommand, CONTEXT_WORDS, Action } from './commands';
 export type VoiceState = {
   status: 'off' | 'starting' | 'ready' | 'awake' | 'denied' | 'unavailable';
   heard?: string; // what you are saying right now, after "Yo Banana"
-  last?: { said: string; doing: string; at: number }; // last command handled
+  last?: { wake: string; said: string; doing: string; at: number }; // last command handled
 };
 
 const VoiceCtx = React.createContext<VoiceState>({ status: 'off' });
@@ -28,8 +29,16 @@ const SETTLE_MS = 1100; // pause after you stop talking before acting
 
 export function VoiceProvider({ onAction, children }: { onAction: (a: Action) => void; children: React.ReactNode }) {
   const [state, setState] = React.useState<VoiceState>({ status: SR ? 'starting' : 'unavailable' });
+  const { wakePhrase, setWakePhrase } = useSettings();
   const onActionRef = React.useRef(onAction);
-  onActionRef.current = onAction;
+  onActionRef.current = (a: Action) => { if (a.setWake) setWakePhrase(a.setWake); onAction(a); };
+  const phraseRef = React.useRef(wakePhrase);
+  const restartRef = React.useRef<() => void>(() => {});
+  React.useEffect(() => {
+    if (phraseRef.current === wakePhrase) return;
+    phraseRef.current = wakePhrase;
+    restartRef.current(); // new phrase: start a fresh session that listens for it
+  }, [wakePhrase]);
 
   React.useEffect(() => {
     if (!SR) return;
@@ -56,7 +65,7 @@ export function VoiceProvider({ onAction, children }: { onAction: (a: Action) =>
           continuous: true,
           requiresOnDeviceRecognition: !!onDevice,
           addsPunctuation: false,
-          contextualStrings: CONTEXT_WORDS,
+          contextualStrings: [phraseRef.current, ...CONTEXT_WORDS],
           iosTaskHint: 'confirmation',
           iosCategory: {
             category: 'playAndRecord',
@@ -88,11 +97,13 @@ export function VoiceProvider({ onAction, children }: { onAction: (a: Action) =>
       if (!said) return; // still waiting for a command
       const action = parseCommand(said);
       const doing = action ? action.doing : 'Sorry, I didn’t catch that';
-      set({ last: { said, doing, at: Date.now() } });
-      if (action) onActionRef.current(action);
+      set({ last: { wake: phraseRef.current, said, doing, at: Date.now() } });
+      if (action && (action.screen || action.setWake)) onActionRef.current(action);
       sleep();
       try { M.abort(); } catch {}
     };
+
+    restartRef.current = () => { try { M.abort(); } catch {} };
 
     const subs = [
       M.addListener('start', () => { failures = 0; transcript = ''; cmdStart = -1; set({ status: 'ready' }); }),
@@ -106,7 +117,7 @@ export function VoiceProvider({ onAction, children }: { onAction: (a: Action) =>
       M.addListener('result', (e: any) => {
         const text: string = e?.results?.[0]?.transcript ?? '';
         transcript = text;
-        const wake = findWake(text);
+        const wake = findWake(text, phraseRef.current);
         if (wake >= 0 && wake !== cmdStart) {
           // Heard "Yo Banana" (again): listen for a command.
           cmdStart = wake;

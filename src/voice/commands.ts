@@ -3,20 +3,33 @@
  * easy to test.
  */
 
-export type Action = { screen: string; doing: string };
+export type Action = { screen?: string; doing: string; setWake?: string };
 
 /** Ways the speech engine tends to hear "Yo Banana". */
-const WAKE = /\b(?:yo|you|yeah|yow|joe|hey|oh)[\s,.-]*bananas?\b/gi;
+const YO_BANANA = /\b(?:yo|you|yeah|yow|joe|hey|oh)[\s,.-]*bananas?\b/gi;
+
+const escape = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Builds the pattern for a wake phrase, allowing commas or dashes between its words. */
+export function wakePattern(phrase: string): RegExp {
+  const words = phrase.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length || words.join(' ') === 'yo banana') return YO_BANANA;
+  // Plain character classes (no lookbehind or \\p{...}) so it runs on every JS engine.
+  return new RegExp('(?:^|[^a-z0-9\\u00C0-\\u024F])' + words.map(escape).join('[\\s,.-]*') + '(?![a-z0-9\\u00C0-\\u024F])', 'gi');
+}
 
 /**
- * Finds the last "Yo Banana" in a transcript.
+ * Finds the last wake phrase in a transcript.
  * Returns where it ends (so the command after it can be read), or -1.
  */
-export function findWake(text: string): number {
+export function findWake(text: string, phrase = 'Yo Banana'): number {
   let end = -1;
-  for (const m of text.matchAll(WAKE)) end = (m.index ?? 0) + m[0].length;
+  for (const m of text.matchAll(wakePattern(phrase))) end = (m.index ?? 0) + m[0].length;
   return end;
 }
+
+const SET_WAKE = /\b(?:change|set|make)\s+(?:my\s+|the\s+)?wake\s*(?:up\s*)?(?:word|phrase|sentence|name)\s+(?:to|into|as)\s+(.+)$/i;
+const RESET_WAKE = /\breset\s+(?:my\s+|the\s+)?wake\s*(?:up\s*)?(?:word|phrase|sentence|name)\b/i;
 
 const clean = (s: string) => s.toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -39,6 +52,13 @@ const RULES: Rule[] = [
 
 /** Maps a command (the words after "Yo Banana") to an action, or null if not understood. */
 export function parseCommand(raw: string): Action | null {
+  const set = raw.match(SET_WAKE);
+  if (set) {
+    const phrase = set[1].replace(/[^a-zA-Z0-9\u00C0-\u024F' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (phrase.split(/\s+/).length >= 2) return { setWake: phrase, doing: `Wake phrase is now “${phrase}”` };
+    return { doing: 'Pick a phrase of two or three words' };
+  }
+  if (RESET_WAKE.test(raw)) return { setWake: 'Yo Banana', doing: 'Wake phrase is back to “Yo Banana”' };
   const said = clean(raw);
   if (!said) return null;
   for (const r of RULES) if (r.test.test(said)) return { screen: r.screen, doing: r.doing(said) };
