@@ -29,7 +29,30 @@ function openPhotosApp() {
   Linking.openURL(url).catch(() => {});
 }
 
+/**
+ * On launch, look for a newer over-the-air update and switch to it straight
+ * away (only in the first few seconds, so it never interrupts you later).
+ * Without this, a new update would only show up on the second launch.
+ */
+function useFreshUpdate() {
+  useEffect(() => {
+    if (__DEV__ || Platform.OS === 'web') return;
+    let Updates: any = null;
+    try { Updates = require('expo-updates'); } catch { return; }
+    const started = Date.now();
+    (async () => {
+      try {
+        const check = await Updates.checkForUpdateAsync();
+        if (!check.isAvailable) return;
+        await Updates.fetchUpdateAsync();
+        if (Date.now() - started < 15000) await Updates.reloadAsync();
+      } catch {}
+    })();
+  }, []);
+}
+
 export default function App() {
+  useFreshUpdate();
   return (
     <SettingsProvider>
       <AccountsProvider>
