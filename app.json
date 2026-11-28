@@ -1,0 +1,51 @@
+{
+  "expo": {
+    "name": "Yo Banana",
+    "slug": "yo-banana",
+    "version": "0.1.0",
+    "orientation": "landscape",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#000000",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#000000"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.vicentejanvrot.yobanana",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Yo Banana listens for your voice commands.",
+        "NSSpeechRecognitionUsageDescription": "Yo Banana turns your voice commands into text.",
+        "NSLocationWhenInUseUsageDescription": "Yo Banana shows your map and local weather.",
+        "NSMotionUsageDescription": "Yo Banana checks whether you are walking, to keep your view clear.",
+        "UIStatusBarHidden": true,
+        "UIViewControllerBasedStatusBarAppearance": false,
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.vicentejanvrot.yobanana",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#151C3F"
+      },
+      "permissions": ["RECORD_AUDIO", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "ACTIVITY_RECOGNITION"]
+    },
+    "web": {
+      "name": "Yo Banana",
+      "shortName": "Yo Banana",
+      "themeColor": "#000000",
+      "backgroundColor": "#000000",
+      "display": "standalone",
+      "orientation": "landscape",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      ["expo-screen-orientation", { "initialOrientation": "LANDSCAPE" }],
+      ["expo-location", { "locationWhenInUsePermission": "Yo Banana shows your map and local weather." }],
+      ["expo-sensors", { "motionPermission": "Yo Banana checks whether you are walking, to keep your view clear." }]
+    ]
+  }
+}
