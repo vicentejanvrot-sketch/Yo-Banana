@@ -6,6 +6,7 @@ import { HText, Panel, SayHint } from './Primitives';
 import { Icon } from './Icon';
 import { useLive, compassPoint, toMetres } from '../live/LiveData';
 import { useVoice } from '../voice/Voice';
+import { useSettings } from '../settings/Settings';
 
 /** Top-left glance block: time, date, weather. */
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -136,9 +137,10 @@ export function MapBlock() {
 /** Mic status, top right. Follows the real listening state. */
 export function MicStatus() {
   const v = useVoice();
+  const { wakePhrase } = useSettings();
   const look: Record<string, [string, string]> = {
     starting: [C.cyan, 'Starting mic…'],
-    ready: [C.green, 'Say “Yo Banana”'],
+    ready: [C.green, `Say “${wakePhrase}”`],
     awake: [C.yellow, 'Listening…'],
     denied: [C.red, 'Mic is off (Settings › Yo Banana)'],
     unavailable: [C.cyan, 'Voice needs the new build'],
@@ -156,14 +158,15 @@ export function MicStatus() {
 /** Live caption of what you are saying, bottom centre. Fades out a few seconds after a command. */
 export function VoiceBar() {
   const v = useVoice();
+  const { wakePhrase } = useSettings();
   const [, tick] = React.useState(0);
   React.useEffect(() => {
     if (!v.last) return;
     const t = setTimeout(() => tick(n => n + 1), 4100);
     return () => clearTimeout(t);
   }, [v.last]);
-  if (v.status === 'awake') return <VoiceLine said={v.heard ? `Yo Banana, ${v.heard}` : 'Yo Banana…'} doing={v.heard ? undefined : 'Say an app or a command'} />;
-  if (v.last && Date.now() - v.last.at < 4000) return <VoiceLine said={`Yo Banana, ${v.last.said}`} doing={v.last.doing} />;
+  if (v.status === 'awake') return <VoiceLine said={v.heard ? `${wakePhrase}, ${v.heard}` : `${wakePhrase}…`} doing={v.heard ? undefined : 'Say an app or a command'} />;
+  if (v.last && Date.now() - v.last.at < 4000) return <VoiceLine said={`${v.last.wake}, ${v.last.said}`} doing={v.last.doing} />;
   return null;
 }
 

@@ -8,6 +8,7 @@ import { C, SCREEN } from './src/theme';
 import { HText } from './src/components/Primitives';
 import { LiveProvider } from './src/live/LiveData';
 import { VoiceProvider } from './src/voice/Voice';
+import { SettingsProvider } from './src/settings/Settings';
 import { VoiceBar } from './src/components/Widgets';
 
 /**
@@ -42,8 +43,9 @@ export default function App() {
   }, []);
 
   return (
+    <SettingsProvider>
     <LiveProvider>
-    <VoiceProvider onAction={a => goTo(a.screen)}>
+    <VoiceProvider onAction={a => a.screen && goTo(a.screen)}>
     <Pressable
       style={{ flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}
       onPress={() => setIndex(i => (i + 1) % SCREENS.length)}
@@ -66,5 +68,6 @@ export default function App() {
     </Pressable>
     </VoiceProvider>
     </LiveProvider>
+    </SettingsProvider>
   );
 }
