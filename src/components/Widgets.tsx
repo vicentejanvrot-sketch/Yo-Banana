@@ -173,8 +173,19 @@ export function VoiceBar() {
     const t = setTimeout(() => tick(n => n + 1), 4100);
     return () => clearTimeout(t);
   }, [v.last]);
+  React.useEffect(() => {
+    if (!v.raw) return;
+    const t = setTimeout(() => tick(n => n + 1), 5100);
+    return () => clearTimeout(t);
+  }, [v.raw]);
   if (v.status === 'awake') return <VoiceLine said={v.heard ? `${wake}, ${v.heard}` : `${wake}…`} doing={v.heard ? undefined : tr.sayCommand} />;
   if (v.last && Date.now() - v.last.at < 4000) return <VoiceLine said={`${wake}, ${v.last.said}`} doing={v.last.doing} />;
+  // Not woken up: show what the phone heard, dimmed, so you can see what it understands.
+  if (v.raw && Date.now() - v.raw.at < 5000 && v.raw.text.trim()) {
+    const words = v.raw.text.trim().split(/\s+/).slice(-12).join(' ');
+    return <HText style={{ color: C.cyan, opacity: 0.75, fontSize: 24 }}>{tr.heardRaw} “{words}”</HText>;
+  }
+  if (v.error) return <HText style={{ color: C.red, opacity: 0.85, fontSize: 20 }}>{v.error}</HText>;
   return null;
 }
 

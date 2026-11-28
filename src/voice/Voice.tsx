@@ -16,6 +16,8 @@ export type VoiceState = {
   status: 'off' | 'starting' | 'ready' | 'awake' | 'denied' | 'unavailable';
   heard?: string; // what you are saying right now, after "Yo Banana"
   last?: { said: string; doing: string; at: number }; // last command handled
+  raw?: { text: string; at: number }; // everything the phone heard lately (shown dimmed, so you can see what it understands)
+  error?: string; // last recogniser error, if any
 };
 
 const VoiceCtx = React.createContext<VoiceState>({ status: 'off' });
@@ -117,14 +119,16 @@ export function VoiceProvider({ onAction, paused = false, children }: { onAction
         running = false;
         if (cfg.current.paused) return;
         if (e?.error === 'not-allowed') { set({ status: 'denied' }); return; }
-        if (e?.error !== 'no-speech' && e?.error !== 'aborted') failures++;
+        if (e?.error !== 'no-speech' && e?.error !== 'aborted') { failures++; set({ error: `${e?.error ?? 'error'}${e?.message ? ': ' + e.message : ''}` }); }
         scheduleRestart();
       }),
       M.addListener('result', (e: any) => {
         if (cfg.current.paused) return;
         const text: string = e?.results?.[0]?.transcript ?? '';
         transcript = text;
-        const wake = findWake(text, cfg.current.settings.wake, cfg.current.settings.aliases);
+        set({ raw: { text, at: Date.now() }, error: undefined });
+        let wake = -1;
+        try { wake = findWake(text, cfg.current.settings.wake, cfg.current.settings.aliases); } catch (err: any) { set({ error: 'match: ' + (err?.message ?? err) }); }
         if (wake >= 0 && wake !== cmdStart) {
           // Heard "Yo Banana" (again): listen for a command.
           cmdStart = wake;
