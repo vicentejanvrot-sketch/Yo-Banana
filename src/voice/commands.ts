@@ -9,11 +9,11 @@
 import type { Lang, Strings } from '../i18n';
 
 /** What to do: show a screen, and/or change the wake phrase ("setWake"). */
-export type Action = { screen?: string; doing: string; setWake?: string; id?: CommandId };
+export type Action = { screen?: string; doing: string; setWake?: string; id?: CommandId; url?: string };
 
 export type CommandId =
   | 'clear' | 'refreshFeeds' | 'feeds' | 'travel' | 'social' | 'video'
-  | 'music' | 'mail' | 'messages' | 'ask' | 'apps' | 'settings' | 'photosApp' | 'photos';
+  | 'music' | 'mail' | 'messages' | 'ask' | 'apps' | 'settings' | 'photosApp' | 'photos' | 'openApp';
 
 export type Aliases = Record<string, string[]>;
 
@@ -212,18 +212,60 @@ function wakeCommand(raw: string, lang: Lang, t: Strings): Action | null {
   return null;
 }
 
+/**
+ * Phone apps Yo Banana can open full screen: "open Spotify", "abre o WhatsApp".
+ * Social apps (Instagram, TikTok…) are left out on purpose: they get the
+ * "this fills your view" warning first. Travel One and My Feeds open as panels.
+ */
+const PHONE_APPS: { name: string; words: string; url: string }[] = [
+  { name: 'Spotify', words: 'spotify|spot if i|spotty fly', url: 'spotify:' },
+  { name: 'YouTube', words: 'youtube|you tube', url: 'youtube://' },
+  { name: 'Netflix', words: 'netflix', url: 'nflx://' },
+  { name: 'WhatsApp', words: 'whatsapp|whats app', url: 'whatsapp://' },
+  { name: 'Gmail', words: 'gmail|g mail', url: 'googlegmail://' },
+  { name: 'Google Maps', words: 'google maps', url: 'comgooglemaps://' },
+  { name: 'Maps', words: 'maps|apple maps|mapas|plans|cartes', url: 'maps://' },
+  { name: 'Waze', words: 'waze|ways', url: 'waze://' },
+  { name: 'Apple Music', words: 'apple music|music app|musica|musique', url: 'music://' },
+  { name: 'Uber', words: 'uber', url: 'uber://' },
+  { name: 'Calendar', words: 'calendar|calendario|calendrier|agenda', url: 'calshow:' },
+  { name: 'Messages', words: 'messages app|imessage', url: 'sms:' },
+];
+const OPEN_VERB: Record<Lang, string> = {
+  en: '(?:open|launch|start|go to|show me|bring up)',
+  fr: '(?:ouvre[rz]?|lance[rz]?|demarre[rz]?|va sur)',
+  es: '(?:abre|abrir|abra|lanza[r]?|inicia[r]?|ve a)',
+  pt: '(?:abre|abrir|abra|abri|inicia[r]?|vai pro|vai para)',
+};
+
+function openAppCommand(raw: string, lang: Lang, t: Strings): Action | null {
+  const said = ` ${tidy(raw)} `;
+  for (const l of lang === 'en' ? ['en'] as Lang[] : [lang, 'en'] as Lang[]) {
+    for (const app of PHONE_APPS) {
+      // "open Spotify", "open the Spotify app", or just "Spotify app".
+      const re = new RegExp(`\\b(?:${OPEN_VERB[l]}\\s+(?:(?:the|o|a|el|la|l|le)\\s+)?(?:${app.words})|(?:${app.words})\\s+app)\\b`);
+      if (re.test(said)) return { id: 'openApp', url: app.url, doing: t.doOpenApp(app.name) };
+    }
+  }
+  return null;
+}
+
 /** Maps a command (the words after the wake phrase) to an action, or null if not understood. */
 export function parseCommand(raw: string, lang: Lang, t: Strings, aliases: Aliases = {}): Action | null {
   const wake = wakeCommand(raw, lang, t);
   if (wake) return wake;
-  const id = matchAlias(raw, aliases) ?? matchBuiltIn(raw, lang);
+  const app = openAppCommand(raw, lang, t);
+  if (app) return app;
+  // A clear built-in command wins; then what training learned; the generic "open/apps" comes last.
+  const builtIn = matchBuiltIn(raw, lang);
+  const id = (builtIn && builtIn !== 'apps' ? builtIn : null) ?? matchAlias(raw, aliases) ?? builtIn;
   const r = id && RULES.find(x => x.id === id);
   return r ? { id: r.id, screen: r.screen, doing: t[r.doing] as string } : null;
 }
 
 /** Words that help the speech engine hear our app names and commands correctly. */
 export function contextWords(wake: string, lang: Lang): string[] {
-  const brands = ['Travel One', 'My Feeds', 'YouTube', 'Spotify', 'Instagram', 'TikTok', 'LinkedIn', 'WhatsApp', 'Gmail'];
+  const brands = ['Travel One', 'My Feeds', 'YouTube', 'Spotify', 'Instagram', 'TikTok', 'LinkedIn', 'WhatsApp', 'Gmail', 'Netflix', 'Waze', 'Google Maps'];
   return [wake, 'Yo Banana', ...brands, ...TRAINING[lang].map(s => s.say)];
 }
 
