@@ -21,7 +21,9 @@ export type Aliases = Record<string, string[]>;
 export function norm(s: string): string {
   let out = '';
   for (const ch of s.split('')) {
-    const c = ch.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    let c = ch;
+    try { c = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch {}
+    c = c.toLowerCase();
     out += c.length === 1 && /[a-z0-9']/.test(c) ? c : ' ';
   }
   return out;
