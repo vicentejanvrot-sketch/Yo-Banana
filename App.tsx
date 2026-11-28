@@ -8,8 +8,9 @@ import { C, SCREEN } from './src/theme';
 import { HText } from './src/components/Primitives';
 import { LiveProvider } from './src/live/LiveData';
 import { VoiceProvider } from './src/voice/Voice';
-import { SettingsProvider } from './src/settings/Settings';
 import { VoiceBar } from './src/components/Widgets';
+import { SettingsProvider, useSettings } from './src/settings/Settings';
+import { SettingsScreen } from './src/settings/SettingsScreen';
 
 /**
  * Yo Banana. The whole app is one 1920x1080 HUD canvas, scaled to fit the
@@ -17,9 +18,18 @@ import { VoiceBar } from './src/components/Widgets';
  * canvas is exactly what you see through the lenses.
  *
  * Say "Yo Banana, <command>" to switch screens (see src/voice/commands.ts).
- * Tap anywhere for the next screen, long-press to go back to Home.
+ * Tap anywhere for the next screen, long-press to go back to Home
+ * (long-press on Home, or say "settings", opens Settings).
  */
 export default function App() {
+  return (
+    <SettingsProvider>
+      <Hud />
+    </SettingsProvider>
+  );
+}
+
+function Hud() {
   useKeepAwake();
   useEffect(() => {
     if (Platform.OS !== 'web') ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {});
@@ -37,19 +47,32 @@ export default function App() {
   }, [index]);
 
   const screen = SCREENS[index];
+  const { loaded, settings } = useSettings();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  // First launch: show Settings so the language and wake phrase can be chosen.
+  useEffect(() => { if (loaded && !settings.setupDone) setSettingsOpen(true); }, [loaded]);
+
   const goTo = React.useCallback((id: string) => {
+    if (id === 'settings') { setSettingsOpen(true); return; }
     const i = SCREENS.findIndex(s => s.id === id);
     if (i >= 0) setIndex(i);
   }, []);
 
   return (
-    <SettingsProvider>
     <LiveProvider>
-    <VoiceProvider onAction={a => a.screen && goTo(a.screen)}>
+    <VoiceProvider onAction={a => a.screen && goTo(a.screen)} paused={settingsOpen}>
+    {settingsOpen ? (
+      <View style={{ flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
+        <StatusBar hidden style="light" />
+        <View style={{ width: SCREEN.w, height: SCREEN.h, transform: [{ scale }] }}>
+          <SettingsScreen onClose={() => { setSettingsOpen(false); setIndex(0); }} />
+        </View>
+      </View>
+    ) : (
     <Pressable
       style={{ flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}
       onPress={() => setIndex(i => (i + 1) % SCREENS.length)}
-      onLongPress={() => setIndex(0)}
+      onLongPress={() => (index === 0 ? setSettingsOpen(true) : setIndex(0))}
     >
       <StatusBar hidden style="light" />
       <View style={{ width: SCREEN.w, height: SCREEN.h, transform: [{ scale }] }}>
@@ -66,8 +89,8 @@ export default function App() {
         )}
       </View>
     </Pressable>
+    )}
     </VoiceProvider>
     </LiveProvider>
-    </SettingsProvider>
   );
 }

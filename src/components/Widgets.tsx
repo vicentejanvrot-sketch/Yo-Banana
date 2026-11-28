@@ -4,13 +4,15 @@ import Svg, { Line, Path, Text as SvgText, Circle, G, ClipPath, Defs, Rect } fro
 import { C, T } from '../theme';
 import { HText, Panel, SayHint } from './Primitives';
 import { Icon } from './Icon';
-import { useLive, compassPoint, toMetres } from '../live/LiveData';
+import { useLive, toMetres } from '../live/LiveData';
 import { useVoice } from '../voice/Voice';
 import { useSettings } from '../settings/Settings';
 
-/** Top-left glance block: time, date, weather. */
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** Compass point in the user's language (N, NE, … / N, NO, …). */
+function usePoint() {
+  const { t } = useSettings();
+  return (deg: number) => t.points[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+}
 
 /** Current time, refreshed every 10 seconds. */
 export function useNow() {
@@ -22,10 +24,11 @@ export function useNow() {
 export function ClockWeather({ compact = false }: { compact?: boolean }) {
   const now = useNow();
   const { weather, status } = useLive();
+  const { t } = useSettings();
   const h = now.getHours(), m = now.getMinutes();
-  const time = `${h % 12 || 12}:${String(m).padStart(2, '0')}`;
-  const ampm = h < 12 ? 'AM' : 'PM';
-  const date = `${DAYS[now.getDay()]}, ${MONTHS[now.getMonth()]} ${now.getDate()}`;
+  const time = `${t.clock24 ? h : h % 12 || 12}:${String(m).padStart(2, '0')}`;
+  const ampm = t.clock24 ? '' : h < 12 ? 'AM' : 'PM';
+  const date = t.date(t.days[now.getDay()], t.months[now.getMonth()], now.getDate());
   return (
     <View>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
@@ -36,7 +39,7 @@ export function ClockWeather({ compact = false }: { compact?: boolean }) {
       <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6 }}>
         <Icon name={weather?.icon ?? 'cloud'} color={C.yellow} size={40} />
         <HText style={{ fontSize: T.h2, color: C.yellow, fontWeight: '700', marginLeft: 10 }}>
-          {weather ? `${weather.temp}°C · ${weather.label}` : status === 'denied' ? 'Weather needs location' : 'Weather…'}
+          {weather ? `${weather.temp}°C · ${t.weather[weather.label] ?? weather.label}` : status === 'denied' ? t.weatherNeedsLocation : t.weatherLoading}
         </HText>
       </View>
     </View>
@@ -48,7 +51,9 @@ export function CompassStrip({ width = 620 }: { width?: number }) {
   const live = useLive();
   const known = live.heading !== undefined;
   const heading = live.heading ?? 0;
-  const labels: Record<number, string> = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
+  const { t } = useSettings();
+  const point = usePoint();
+  const labels: Record<number, string> = Object.fromEntries(t.points.map((p, i) => [i * 45, p]));
   const ticks = [];
   for (let d = Math.ceil((heading - 60) / 5) * 5; d <= heading + 60; d += 5) {
     const x = width / 2 + (d - heading) * (width / 120);
@@ -62,7 +67,7 @@ export function CompassStrip({ width = 620 }: { width?: number }) {
     <Svg width={width} height={84}>
       {ticks}
       <Path d={`M${width / 2 - 10} 62l10-10 10 10z`} fill={C.yellow} />
-      <SvgText x={width / 2} y={82} fill={C.yellow} fontSize={18} fontWeight="700" textAnchor="middle">{known ? `${heading}° ${compassPoint(heading)}` : 'Compass…'}</SvgText>
+      <SvgText x={width / 2} y={82} fill={C.yellow} fontSize={18} fontWeight="700" textAnchor="middle">{known ? `${heading}° ${point(heading)}` : t.compassLoading}</SvgText>
     </Svg>
   );
 }
@@ -80,6 +85,7 @@ const ROAD_STYLE: Record<string, [number, number]> = {
  */
 export function MiniMap({ size = 280, ring = true, metresAcross = 300 }: { size?: number; ring?: boolean; metresAcross?: number }) {
   const live = useLive();
+  const { t } = useSettings();
   const c = size / 2;
   const k = size / metresAcross; // pixels per metre
   const heading = live.heading ?? 0;
@@ -109,7 +115,7 @@ export function MiniMap({ size = 280, ring = true, metresAcross = 300 }: { size?
       </G>
       {live.streets.length === 0 && (
         <SvgText x={c} y={c + 60} fill={C.cyan} fontSize={18} textAnchor="middle">
-          {live.status === 'denied' ? 'Location is off' : 'Loading map…'}
+          {live.status === 'denied' ? t.locationOff : t.mapLoading}
         </SvgText>
       )}
       <Path d={`M${c} ${c - 18} l-15 30 15-8 15 8z`} fill={C.yellow} />
@@ -121,12 +127,14 @@ export function MiniMap({ size = 280, ring = true, metresAcross = 300 }: { size?
 
 export function MapBlock() {
   const live = useLive();
-  const facing = live.heading !== undefined ? `facing ${compassPoint(live.heading)}` : '';
+  const { t } = useSettings();
+  const point = usePoint();
+  const facing = live.heading !== undefined ? t.facing(point(live.heading)) : '';
   return (
     <View style={{ alignItems: 'center', width: 300 }}>
       <MiniMap />
       <HText numberOfLines={1} style={{ fontSize: T.small, fontWeight: '600', marginTop: 8 }}>
-        {live.street ?? (live.status === 'denied' ? 'Turn on location for the map' : 'Finding your street…')}
+        {live.street ?? (live.status === 'denied' ? t.turnOnLocation : t.findingStreet)}
         {facing ? <HText style={{ color: C.yellow, fontSize: T.small }}>{'  '}{facing}</HText> : null}
       </HText>
       <HText style={{ fontSize: 12, color: C.cyan, opacity: 0.6, marginTop: 2 }}>© OpenStreetMap contributors</HText>
@@ -137,14 +145,14 @@ export function MapBlock() {
 /** Mic status, top right. Follows the real listening state. */
 export function MicStatus() {
   const v = useVoice();
-  const { wakePhrase } = useSettings();
+  const { settings, t } = useSettings();
   const look: Record<string, [string, string]> = {
-    starting: [C.cyan, 'Starting mic…'],
-    ready: [C.green, `Say “${wakePhrase}”`],
-    awake: [C.yellow, 'Listening…'],
-    denied: [C.red, 'Mic is off (Settings › Yo Banana)'],
-    unavailable: [C.cyan, 'Voice needs the new build'],
-    off: [C.cyan, 'Mic off'],
+    starting: [C.cyan, t.voiceStarting],
+    ready: [C.green, t.sayWake(settings.wake)],
+    awake: [C.yellow, t.listening],
+    denied: [C.red, t.micOff],
+    unavailable: [C.cyan, t.voiceUnavailable],
+    off: [C.cyan, t.micOff],
   };
   const [color, label] = look[v.status] ?? look.off;
   return (
@@ -158,15 +166,15 @@ export function MicStatus() {
 /** Live caption of what you are saying, bottom centre. Fades out a few seconds after a command. */
 export function VoiceBar() {
   const v = useVoice();
-  const { wakePhrase } = useSettings();
+  const { settings: { wake }, t: tr } = useSettings();
   const [, tick] = React.useState(0);
   React.useEffect(() => {
     if (!v.last) return;
     const t = setTimeout(() => tick(n => n + 1), 4100);
     return () => clearTimeout(t);
   }, [v.last]);
-  if (v.status === 'awake') return <VoiceLine said={v.heard ? `${wakePhrase}, ${v.heard}` : `${wakePhrase}…`} doing={v.heard ? undefined : 'Say an app or a command'} />;
-  if (v.last && Date.now() - v.last.at < 4000) return <VoiceLine said={`${v.last.wake}, ${v.last.said}`} doing={v.last.doing} />;
+  if (v.status === 'awake') return <VoiceLine said={v.heard ? `${wake}, ${v.heard}` : `${wake}…`} doing={v.heard ? undefined : tr.sayCommand} />;
+  if (v.last && Date.now() - v.last.at < 4000) return <VoiceLine said={`${wake}, ${v.last.said}`} doing={v.last.doing} />;
   return null;
 }
 

@@ -1,72 +1,258 @@
 /**
- * Turns what you said into an action. Pure functions, no React, so they are
- * easy to test.
+ * Turns what you said into an action, in English, French, Spanish or
+ * Portuguese (Brazil). Pure functions, no React, so they are easy to test.
+ *
+ * Matching works on a normalised copy of the transcript (lower case, no
+ * accents, punctuation → spaces) that keeps every character in place, so
+ * positions found in it are also positions in what the recogniser returned.
  */
+import type { Lang, Strings } from '../i18n';
 
+/** What to do: show a screen, and/or change the wake phrase ("setWake"). */
 export type Action = { screen?: string; doing: string; setWake?: string };
 
-/** Ways the speech engine tends to hear "Yo Banana". */
-const YO_BANANA = /\b(?:yo|you|yeah|yow|joe|hey|oh)[\s,.-]*bananas?\b/gi;
+export type CommandId =
+  | 'clear' | 'refreshFeeds' | 'feeds' | 'travel' | 'social' | 'video'
+  | 'music' | 'mail' | 'messages' | 'ask' | 'apps' | 'settings';
 
-const escape = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export type Aliases = Record<string, string[]>;
 
-/** Builds the pattern for a wake phrase, allowing commas or dashes between its words. */
-export function wakePattern(phrase: string): RegExp {
-  const words = phrase.toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length || words.join(' ') === 'yo banana') return YO_BANANA;
-  // Plain character classes (no lookbehind or \\p{...}) so it runs on every JS engine.
-  return new RegExp('(?:^|[^a-z0-9\\u00C0-\\u024F])' + words.map(escape).join('[\\s,.-]*') + '(?![a-z0-9\\u00C0-\\u024F])', 'gi');
+/** Lower case, accents removed, anything else than letters/digits/' becomes a space. Same length as the input. */
+export function norm(s: string): string {
+  let out = '';
+  for (const ch of s.split('')) {
+    const c = ch.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    out += c.length === 1 && /[a-z0-9']/.test(c) ? c : ' ';
+  }
+  return out;
+}
+
+/** Normalised and with single spaces: how phrases are stored and compared. */
+export const tidy = (s: string) => norm(s).replace(/\s+/g, ' ').trim();
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Regex source for a phrase, allowing any spacing between its words. */
+const phraseSource = (p: string) => tidy(p).split(' ').filter(Boolean).map(escape).join('\\s+');
+
+/** Ways speech engines tend to hear "Yo Banana" (in all four languages). */
+const YO_BANANA = '(?:yo|you|yeah|yow|joe|jo|io|hey|oh|ho|ya|ia)\\s*bananas?';
+
+function wakeRegex(wake: string, aliases: Aliases): RegExp {
+  const parts = [phraseSource(wake), ...(aliases.wake ?? []).map(phraseSource)].filter(Boolean);
+  if (tidy(wake) === 'yo banana') parts.push(YO_BANANA);
+  return new RegExp(`\\b(?:${parts.join('|')})\\b`, 'g');
 }
 
 /**
  * Finds the last wake phrase in a transcript.
  * Returns where it ends (so the command after it can be read), or -1.
  */
-export function findWake(text: string, phrase = 'Yo Banana'): number {
+export function findWake(text: string, wake: string, aliases: Aliases = {}): number {
   let end = -1;
-  for (const m of text.matchAll(wakePattern(phrase))) end = (m.index ?? 0) + m[0].length;
+  for (const m of norm(text).matchAll(wakeRegex(wake, aliases))) end = (m.index ?? 0) + m[0].length;
   return end;
 }
 
-const SET_WAKE = /\b(?:change|set|make)\s+(?:my\s+|the\s+)?wake\s*(?:up\s*)?(?:word|phrase|sentence|name)\s+(?:to|into|as)\s+(.+)$/i;
-const RESET_WAKE = /\breset\s+(?:my\s+|the\s+)?wake\s*(?:up\s*)?(?:word|phrase|sentence|name)\b/i;
+type Rule = { id: CommandId; screen: string; doing: keyof Strings; words: Record<Lang, string> };
 
-const clean = (s: string) => s.toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
-
-type Rule = { test: RegExp; screen: string; doing: (said: string) => string };
-
-// Order matters: the first rule that matches wins.
+// Order matters: the first rule that matches wins. Words are regex sources on normalised text.
 const RULES: Rule[] = [
-  { test: /\b(hide|close|clear|home|go back|cancel|never ?mind)\b/, screen: '01-home', doing: () => 'Clearing your view' },
-  { test: /\brefresh (all )?(my )?feeds?\b/, screen: '07-my-feeds', doing: () => 'Refreshing all feeds…' },
-  { test: /\b(my feeds?|feeds?|news)\b/, screen: '07-my-feeds', doing: () => 'Opening My Feeds' },
-  { test: /\b(travel ?one|trip|trips|itinerary|flight|hotel)\b/, screen: '06-travel-one', doing: () => 'Opening Travel One' },
-  { test: /\b(instagram|facebook|tik ?tok|linkedin|twitter|threads)\b/, screen: '10-social-warning', doing: () => 'Checking it’s safe first' },
-  { test: /\b(youtube|video|videos|watch)\b/, screen: '05-youtube-corner', doing: () => 'Playing in the corner' },
-  { test: /\b(music|spotify|playlist|song|songs|play|pause|skip|next song)\b/, screen: '04-music', doing: () => 'Playing in the background' },
-  { test: /\b(mail|email|e mail|gmail|inbox|browser|web|website|google|search)\b/, screen: '08-mail-browser', doing: () => 'Opening Mail and Browser' },
-  { test: /\b(message|messages|whatsapp|text|texts|call|calls|notifications?)\b/, screen: '03-notifications', doing: () => 'Showing messages' },
-  { test: /\b(ask|question|what|who|why|how|when|where|tell me)\b/, screen: '09-ask-ai', doing: () => 'Asking AI…' },
-  { test: /\b(apps|app|menu|open)\b/, screen: '02-yo-banana-apps', doing: () => 'Say an app name' },
+  { id: 'settings', screen: 'settings', doing: 'doSettings', words: {
+    en: 'settings|setup|set up|teach|train(?:ing)?',
+    fr: 'reglages?|parametres?|configuration|apprendre|entrainement',
+    es: 'ajustes|configuracion|configurar|ensenar|entrenar|entrenamiento',
+    pt: 'ajustes|configuracoes|configurar|ensinar|treinar|treino',
+  } },
+  { id: 'clear', screen: '01-home', doing: 'doClear', words: {
+    en: 'hide|close|clear|home|go back|cancel|never ?mind',
+    fr: 'cache[rz]?|masque[rz]?|ferme[rz]?|efface[rz]?|accueil|retour|annule[rz]?|laisse tomber',
+    es: 'oculta[r]?|esconde[r]?|cierra|cerrar|limpia[r]?|inicio|volver|vuelve|cancela[r]?|olvidalo',
+    pt: 'esconde[r]?|oculta[r]?|fecha[r]?|limpa[r]?|inicio|volta[r]?|cancela[r]?|deixa pra la',
+  } },
+  { id: 'refreshFeeds', screen: '07-my-feeds', doing: 'doRefreshFeeds', words: {
+    en: 'refresh (?:all )?(?:my )?feeds?',
+    fr: '(?:actualise[rz]?|rafraichi[rs]?|rafraichissez|mets? a jour) (?:tous )?(?:mes |les )?(?:flux|feeds?|actus?)',
+    es: '(?:actualiza[r]?|refresca[r]?|recarga[r]?) (?:todos )?(?:mis |los )?(?:feeds?|noticias)',
+    pt: '(?:atualiza[r]?|recarrega[r]?) (?:todos )?(?:os )?(?:meus )?(?:feeds?|noticias)',
+  } },
+  { id: 'feeds', screen: '07-my-feeds', doing: 'doFeeds', words: {
+    en: 'my feeds?|feeds?|news',
+    fr: 'my feeds?|feeds?|flux|actus?|actualites|nouvelles|infos?',
+    es: 'my feeds?|feeds?|noticias|mis feeds?',
+    pt: 'my feeds?|feeds?|noticias|meus feeds?',
+  } },
+  { id: 'travel', screen: '06-travel-one', doing: 'doTravel', words: {
+    en: 'travel ?one|trip|trips|itinerary|flight|hotel',
+    fr: 'travel ?one|voyages?|vols?|hotels?|itineraire|sejour',
+    es: 'travel ?one|viajes?|vuelos?|hotel(?:es)?|itinerario',
+    pt: 'travel ?one|viage[mn]s?|voos?|hote(?:l|is)|roteiro|itinerario',
+  } },
+  { id: 'social', screen: '10-social-warning', doing: 'doSocial', words: {
+    en: 'instagram|facebook|tik ?tok|linkedin|twitter|threads',
+    fr: 'instagram|facebook|tik ?tok|linkedin|twitter|threads',
+    es: 'instagram|facebook|tik ?tok|linkedin|twitter|threads',
+    pt: 'instagram|facebook|tik ?tok|linkedin|twitter|threads',
+  } },
+  { id: 'video', screen: '05-youtube-corner', doing: 'doVideo', words: {
+    en: 'youtube|video|videos|watch',
+    fr: 'youtube|videos?|regarde[rz]?',
+    es: 'youtube|videos?|mira[r]?|ver',
+    pt: 'youtube|videos?|assisti[r]?|ver',
+  } },
+  { id: 'music', screen: '04-music', doing: 'doMusic', words: {
+    en: 'music|spotify|playlist|song|songs|play|pause|skip|next song',
+    fr: 'musique|spotify|playlist|chansons?|joue[rz]?|mets de la musique|pause|suivante?',
+    es: 'musica|spotify|playlist|lista|cancion(?:es)?|reproduce|pon|pausa|siguiente',
+    pt: 'musicas?|spotify|playlist|cancao|toca[r]?|pausa|proxima|pula[r]?',
+  } },
+  { id: 'mail', screen: '08-mail-browser', doing: 'doMail', words: {
+    en: 'mail|email|e mail|gmail|inbox|browser|web|website|google|search',
+    fr: 'mails?|e ?mails?|courriels?|gmail|boite|navigateur|web|site|google|recherche[rz]?|cherche[rz]?',
+    es: 'correos?|e ?mails?|mails?|gmail|bandeja|navegador|web|pagina|google|busca[r]?',
+    pt: 'e ?mails?|correio|gmail|caixa|navegador|site|web|google|pesquisa[r]?|busca[r]?',
+  } },
+  { id: 'messages', screen: '03-notifications', doing: 'doMessages', words: {
+    en: 'message|messages|whatsapp|text|texts|call|calls|notifications?',
+    fr: 'messages?|whatsapp|sms|textos?|appels?|notifications?',
+    es: 'mensajes?|whatsapp|sms|llamadas?|notificaciones|notificacion',
+    pt: 'mensage(?:m|ns)|whatsapp|sms|ligac(?:ao|oes)|chamadas?|notificac(?:ao|oes)',
+  } },
+  { id: 'ask', screen: '09-ask-ai', doing: 'doAsk', words: {
+    en: 'ask|question|what|who|why|how|when|where|tell me',
+    fr: 'demande[rz]?|question|qu est ce|quoi|qui|pourquoi|comment|quand|ou est|dis moi',
+    es: 'pregunta[r]?|que es|quien|por que|como|cuando|donde|dime',
+    pt: 'pergunta[r]?|o que|quem|por que|como|quando|onde|me diga|me fala',
+  } },
+  { id: 'apps', screen: '02-yo-banana-apps', doing: 'doApps', words: {
+    en: 'apps|app|menu|open',
+    fr: 'applis?|applications?|menu|ouvre[rz]?',
+    es: 'apps?|aplicaciones|menu|abre|abrir',
+    pt: 'apps?|aplicativos?|menu|abre|abrir',
+  } },
 ];
 
-/** Maps a command (the words after "Yo Banana") to an action, or null if not understood. */
-export function parseCommand(raw: string): Action | null {
-  const set = raw.match(SET_WAKE);
-  if (set) {
-    const phrase = set[1].replace(/[^a-zA-Z0-9\u00C0-\u024F' ]+/g, ' ').replace(/\s+/g, ' ').trim();
-    if (phrase.split(/\s+/).length >= 2) return { setWake: phrase, doing: `Wake phrase is now “${phrase}”` };
-    return { doing: 'Pick a phrase of two or three words' };
+const ruleRe = (src: string) => new RegExp(`\\b(?:${src})\\b`);
+
+/** Which command the words match by the built-in keywords alone (current language, then English). */
+export function matchBuiltIn(raw: string, lang: Lang): CommandId | null {
+  const said = ` ${tidy(raw)} `;
+  if (!said.trim()) return null;
+  for (const l of lang === 'en' ? ['en'] as Lang[] : [lang, 'en'] as Lang[]) {
+    for (const r of RULES) if (ruleRe(r.words[l]).test(said)) return r.id;
   }
-  if (RESET_WAKE.test(raw)) return { setWake: 'Yo Banana', doing: 'Wake phrase is back to “Yo Banana”' };
-  const said = clean(raw);
-  if (!said) return null;
-  for (const r of RULES) if (r.test.test(said)) return { screen: r.screen, doing: r.doing(said) };
   return null;
 }
 
-/** Words that help the speech engine hear our app names correctly. */
-export const CONTEXT_WORDS = [
-  'Yo Banana', 'Travel One', 'My Feeds', 'refresh all feeds', 'YouTube', 'Spotify',
-  'Instagram', 'TikTok', 'LinkedIn', 'WhatsApp', 'Gmail', 'hide apps', 'show apps',
-];
+/** Which command a trained phrase points to (longest match wins). */
+function matchAlias(raw: string, aliases: Aliases): CommandId | null {
+  const said = ` ${tidy(raw)} `;
+  let best: { id: CommandId; len: number } | null = null;
+  for (const [id, list] of Object.entries(aliases)) {
+    if (id === 'wake') continue;
+    for (const p of list) {
+      if (p && said.includes(` ${p} `) && (!best || p.length > best.len)) best = { id: id as CommandId, len: p.length };
+    }
+  }
+  return best?.id ?? null;
+}
+
+// "change my wake word to Hey Nova" / "reset my wake word", per language. Group 1 = the new phrase.
+const WAKE_WORDS: Record<Lang, string> = {
+  en: "wake\\s*(?:up\\s*)?(?:word|phrase|sentence|name)",
+  fr: "(?:phrase|mot)\\s+d\\s*'?\\s*(?:activation|eveil|reveil)",
+  es: "(?:frase|palabra)\\s+de\\s+(?:activacion|despertar)",
+  pt: "(?:frase|palavra)\\s+de\\s+(?:ativacao|despertar)",
+};
+const SET_VERB: Record<Lang, [string, string]> = {
+  en: ['(?:change|set|make)\\s+(?:my\\s+|the\\s+)?', '\\s+(?:to|into|as)\\s+'],
+  fr: ['(?:change[rz]?|mets|mettre|definis|definir)\\s+(?:ma\\s+|la\\s+|mon\\s+|le\\s+)?', '\\s+(?:en|a|par|pour)\\s+'],
+  es: ['(?:cambia[r]?|pon|define|definir)\\s+(?:mi\\s+|la\\s+)?', '\\s+(?:a|por|en)\\s+'],
+  pt: ['(?:muda[r]?|troca[r]?|altera[r]?|define|definir)\\s+(?:a\\s+|minha\\s+)?', '\\s+(?:para|pra|por)\\s+'],
+};
+const RESET_VERB: Record<Lang, string> = {
+  en: 'reset\\s+(?:my\\s+|the\\s+)?',
+  fr: '(?:reinitialise[rz]?|remets?)\\s+(?:ma\\s+|la\\s+|mon\\s+|le\\s+)?',
+  es: '(?:restablece[r]?|reinicia[r]?|resetea[r]?)\\s+(?:mi\\s+|la\\s+)?',
+  pt: '(?:redefin[ea]|redefinir|reseta[r]?|reinicia[r]?)\\s+(?:a\\s+|minha\\s+)?',
+};
+
+/** Capitalises each word of a phrase and drops punctuation: "hey  nova!" → "Hey Nova". */
+export function tidyPhrase(p: string) {
+  return p.replace(/[^a-zA-Z0-9À-ɏ' ]+/g, ' ').replace(/\s+/g, ' ').trim()
+    .split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
+}
+
+/** "Change my wake word to …" / "reset my wake word", in the current language or English. */
+function wakeCommand(raw: string, lang: Lang, t: Strings): Action | null {
+  const n = norm(raw);
+  for (const l of lang === 'en' ? ['en'] as Lang[] : [lang, 'en'] as Lang[]) {
+    if (new RegExp(`\\b${RESET_VERB[l]}${WAKE_WORDS[l]}\\b`).test(n)) return { setWake: 'Yo Banana', doing: t.wakeReset };
+    const m = new RegExp(`\\b${SET_VERB[l][0]}${WAKE_WORDS[l]}${SET_VERB[l][1]}`).exec(n);
+    if (m) {
+      // norm() keeps positions, so the phrase can be cut from the original (keeps accents and case).
+      const phrase = tidyPhrase(raw.slice(m.index + m[0].length));
+      if (phrase.split(' ').filter(Boolean).length >= 2) return { setWake: phrase, doing: t.wakeSet(phrase) };
+      return { doing: t.wakeTooShort };
+    }
+  }
+  return null;
+}
+
+/** Maps a command (the words after the wake phrase) to an action, or null if not understood. */
+export function parseCommand(raw: string, lang: Lang, t: Strings, aliases: Aliases = {}): Action | null {
+  const wake = wakeCommand(raw, lang, t);
+  if (wake) return wake;
+  const id = matchAlias(raw, aliases) ?? matchBuiltIn(raw, lang);
+  const r = id && RULES.find(x => x.id === id);
+  return r ? { screen: r.screen, doing: t[r.doing] as string } : null;
+}
+
+/** Words that help the speech engine hear our app names and commands correctly. */
+export function contextWords(wake: string, lang: Lang): string[] {
+  const brands = ['Travel One', 'My Feeds', 'YouTube', 'Spotify', 'Instagram', 'TikTok', 'LinkedIn', 'WhatsApp', 'Gmail'];
+  return [wake, 'Yo Banana', ...brands, ...TRAINING[lang].map(s => s.say)];
+}
+
+/** Phrases the "Teach Yo Banana" setup asks you to say (without the wake phrase). */
+export const TRAINING: Record<Lang, { id: CommandId; say: string }[]> = {
+  en: [
+    { id: 'travel', say: 'open Travel One' },
+    { id: 'feeds', say: 'my feeds' },
+    { id: 'music', say: 'play music' },
+    { id: 'video', say: 'YouTube' },
+    { id: 'messages', say: 'show messages' },
+    { id: 'mail', say: 'open mail' },
+    { id: 'ask', say: 'ask AI' },
+    { id: 'clear', say: 'hide' },
+  ],
+  fr: [
+    { id: 'travel', say: 'ouvre Travel One' },
+    { id: 'feeds', say: 'mes actus' },
+    { id: 'music', say: 'joue de la musique' },
+    { id: 'video', say: 'YouTube' },
+    { id: 'messages', say: 'montre les messages' },
+    { id: 'mail', say: 'ouvre les mails' },
+    { id: 'ask', say: 'question pour l’IA' },
+    { id: 'clear', say: 'cacher' },
+  ],
+  es: [
+    { id: 'travel', say: 'abre Travel One' },
+    { id: 'feeds', say: 'mis noticias' },
+    { id: 'music', say: 'pon música' },
+    { id: 'video', say: 'YouTube' },
+    { id: 'messages', say: 'muestra los mensajes' },
+    { id: 'mail', say: 'abre el correo' },
+    { id: 'ask', say: 'pregunta a la IA' },
+    { id: 'clear', say: 'ocultar' },
+  ],
+  pt: [
+    { id: 'travel', say: 'abre o Travel One' },
+    { id: 'feeds', say: 'minhas notícias' },
+    { id: 'music', say: 'toca música' },
+    { id: 'video', say: 'YouTube' },
+    { id: 'messages', say: 'mostra as mensagens' },
+    { id: 'mail', say: 'abre o e-mail' },
+    { id: 'ask', say: 'pergunta pra IA' },
+    { id: 'clear', say: 'esconder' },
+  ],
+};

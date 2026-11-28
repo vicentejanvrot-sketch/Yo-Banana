@@ -11,6 +11,9 @@ Black is see-through on the glasses, so every surface is black and only lines an
 - `App.tsx`: app shell (keep awake, landscape lock, scaling). Demo mode: tap for the next screen, long-press for Home.
 - `src/screens/index.tsx`: the 10 screens (Home, app row, messages, music, YouTube corner, Travel One, My Feeds, Mail + Browser, Ask AI, social warning).
 - `src/components/`: shared HUD pieces (panels, icons, clock, compass, map, voice line).
+- `src/voice/`: always-on listening (`Voice.tsx`) and command matching in English, French, Spanish and Portuguese (Brazil) (`commands.ts`).
+- `src/settings/`: per-user settings saved on the phone: language, custom wake phrase, and "Teach Yo Banana" voice training, which saves how the phone hears each phrase for this user. Opens on first launch; afterwards long-press Home or say "settings".
+- `src/i18n.ts`: on-screen text in the four languages.
 
 ## Run
 - `npm install`, then `npx expo start` and scan the QR code with Expo Go.
