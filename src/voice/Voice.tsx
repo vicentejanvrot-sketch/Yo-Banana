@@ -1,6 +1,6 @@
 import React from 'react';
 import { AppState, Platform } from 'react-native';
-import { findWake, parseCommand, contextWords, Action } from './commands';
+import { findWake, parseCommand, contextWords, soundsLikeQuestion, Action } from './commands';
 import { useSettings } from '../settings/Settings';
 import { speechLocale } from '../i18n';
 
@@ -29,6 +29,7 @@ try { SR = require('expo-speech-recognition'); } catch { SR = null; }
 
 const AWAKE_MS = 6000; // how long Yo Banana waits for a command after the wake word
 const SETTLE_MS = 1100; // pause after you stop talking before acting
+const QUESTION_SETTLE_MS = 2200; // a question gets a longer pause, so you can think mid-sentence
 
 export function VoiceProvider({ onAction, paused = false, children }: { onAction: (a: Action) => void; paused?: boolean; children: React.ReactNode }) {
   const [state, setState] = React.useState<VoiceState>({ status: SR ? 'starting' : 'unavailable' });
@@ -146,7 +147,7 @@ export function VoiceProvider({ onAction, paused = false, children }: { onAction
           set({ heard: text.slice(cmdStart).trim() });
           clearTimeout(settleTimer);
           if (e?.isFinal) act();
-          else settleTimer = setTimeout(act, SETTLE_MS);
+          else settleTimer = setTimeout(act, soundsLikeQuestion(text.slice(cmdStart), cfg.current.settings.lang) ? QUESTION_SETTLE_MS : SETTLE_MS);
         }
       }),
     ];
