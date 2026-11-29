@@ -13,7 +13,8 @@ export type Action = { screen?: string; doing: string; setWake?: string; id?: Co
 
 export type CommandId =
   | 'clear' | 'refreshFeeds' | 'feeds' | 'travel' | 'social' | 'video'
-  | 'music' | 'mail' | 'messages' | 'ask' | 'apps' | 'settings' | 'photosApp' | 'photos' | 'openApp' | 'feedPlay' | 'feedNext' | 'feedPrev' | 'feedClose';
+  | 'music' | 'mail' | 'messages' | 'ask' | 'apps' | 'settings' | 'photosApp' | 'photos' | 'openApp' | 'feedPlay' | 'feedNext' | 'feedPrev' | 'feedClose'
+  | 'feedSeen' | 'feedLike' | 'feedLater' | 'feedUnmark' | 'feedMore' | 'feedLess';
 
 export type Aliases = Record<string, string[]>;
 
@@ -65,6 +66,44 @@ const RULES: Rule[] = [
     es: 'ajustes|configuracion|configurar|ensenar|entrenar|entrenamiento',
     pt: 'ajustes|configuracoes|configurar|ensinar|treinar|treino',
   } },
+  // My Feeds statuses, the same ones the My Feeds app uses. Before "close"/"clear" and "play" ("watch it later").
+  { id: 'feedUnmark', screen: '07-my-feeds', doing: 'doFeedUnmark', words: {
+    en: 'mark (?:it |this |that )?(?:as )?(?:new|unseen|not seen|unwatched|unread)|unlike(?: it| this)?|remove (?:the )?(?:like|tag|status|mark)|clear (?:the )?(?:tag|status|mark)',
+    fr: 'marque[rz]? (?:le |la )?(?:comme )?(?:nouveau|nouvelle|non vue?|non lue?)|je n[\' ]?aime plus|retire[rz]? (?:le )?(?:like|statut|tag|j[\' ]?aime)',
+    es: 'marca(?:r|lo|la)? (?:como )?(?:nuevo|nueva|no visto|no vista)|ya no me gusta|quita[r]? (?:el )?(?:me gusta|like|estado)',
+    pt: 'marca[r]? (?:como )?(?:novo|nova|nao visto|nao vista)|descurti[r]?|tira[r]? (?:o )?(?:like|status|curtir)',
+  } },
+  { id: 'feedLater', screen: '07-my-feeds', doing: 'doFeedLater', words: {
+    en: 'watch (?:it |this |that )?later|save (?:it |this |that )?(?:for )?later|mark (?:it |this )?(?:as )?(?:watch )?later|later',
+    fr: 'plus tard',
+    es: 'mas tarde|para (?:despues|luego)|ver(?:lo|la)? (?:despues|luego)',
+    pt: 'mais tarde|(?:ver|assistir|assisto) depois|pra depois|para depois',
+  } },
+  { id: 'feedSeen', screen: '07-my-feeds', doing: 'doFeedSeen', words: {
+    en: 'mark (?:it |this |that )?(?:as )?(?:seen|watched|read|done)|(?:i (?:have |ve )?|already )(?:seen|watched) (?:it|this|that)|seen it|already seen|seen',
+    fr: 'marque[rz]? (?:le |la )?(?:comme )?(?:vue?|lue?|regardee?)|deja vue?|vue?',
+    es: 'marca(?:r|lo|la)? (?:como )?(?:visto|vista|leido|leida)|ya (?:lo |la )?(?:vi|visto|vista)|lo vi|visto|vista',
+    pt: 'marca[r]? (?:como )?(?:visto|vista|lido|lida)|ja vi|visto|vista',
+  } },
+  { id: 'feedLike', screen: '07-my-feeds', doing: 'doFeedLike', words: {
+    en: 'like (?:it|this|that|this one|that one|the (?:post|video))|i like (?:it|this)|love (?:it|this)|mark (?:it |this )?(?:as )?liked|thumbs up',
+    fr: 'j[\' ]?aime|j[\' ]?adore|aime[rz]? (?:le|la|ca)|like[rz]?|marque[rz]? (?:comme )?aimee?',
+    es: 'me gusta|me encanta|dale (?:me gusta|like)|marca(?:r|lo)? (?:como )?(?:me gusta|favorito)',
+    pt: 'curti[r]?|curte|gostei|amei|marca[r]? (?:como )?curtido',
+  } },
+  // Pages of five cards: "show more" / "scroll down" shows cards 6 to 10.
+  { id: 'feedLess', screen: '07-my-feeds', doing: 'doFeedLess', words: {
+    en: 'scroll up|page up|previous (?:page|five|5)|(?:back|go) to the top|top of the list',
+    fr: 'defile[rz]? vers le haut|remonte[rz]?|page precedente|en haut',
+    es: 'desplaza[r]? (?:hacia )?arriba|pagina anterior|al principio',
+    pt: 'rola[r]? (?:para|pra) cima|pagina anterior|(?:volta[r]? )?(?:pro|para o) (?:topo|inicio)',
+  } },
+  { id: 'feedMore', screen: '07-my-feeds', doing: 'doFeedMore', words: {
+    en: 'scroll(?: down)?|show (?:me )?more|more (?:posts|cards|items|videos)|next (?:page|five|5)|page down|the rest',
+    fr: 'defile[rz]?(?: vers le bas)?|descend(?:s|re|ez)?|montre[rz]? (?:en )?plus|plus de (?:posts|cartes|videos)|page suivante',
+    es: 'desplaza[r]?(?: hacia)?(?: abajo)?|baja[r]?|muestra(?:me)? mas|mas (?:publicaciones|posts|videos)|pagina siguiente|siguiente pagina',
+    pt: 'rola[r]?(?: para baixo| pra baixo)?|mostra[r]? mais|mais (?:posts|cards|videos)|proxima pagina|pagina seguinte',
+  } },
   { id: 'feedClose', screen: '07-my-feeds', doing: 'doFeedClose', words: {
     en: 'close (?:it|this|that|the (?:video|post|player))|stop(?: it| this| the video| playing)?|back to (?:the )?(?:list|feeds?)',
     fr: 'ferme[rz]? ?(?:le|la)(?: video| post)?|arrete[rz]?|stop|retour a la liste',
@@ -85,10 +124,10 @@ const RULES: Rule[] = [
   } },
   // My Feeds cards: "play the second one", "play it", "next", "previous".
   { id: 'feedPlay', screen: '07-my-feeds', doing: 'doFeedPlay', words: {
-    en: '(?:play|open|watch|show me) (?:it|this|that|this one|that one|the (?:post|video))|(?:play|open|watch) (?:the |number |post |video |card )*(?:first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|one|two|three|four|five|[1-5])(?: one| post| video| card)?',
-    fr: '(?:joue[rz]?|lance[rz]?|ouvre[rz]?|regarde[rz]?) (?:le|la|ca|celui ci|celle ci|ce post|cette video)|(?:joue[rz]?|lance[rz]?|ouvre[rz]?) (?:le |la |numero )*(?:premier|premiere|deuxieme|second|seconde|troisieme|quatrieme|cinquieme|un|une|deux|trois|quatre|cinq|[1-5])',
-    es: '(?:reproduce|pon|abre|mira|ver) (?:lo|la|esto|este|esta|ese|esa|el video|la publicacion)|(?:reproduce|pon|abre) (?:el |la |numero )*(?:primero|primera|segundo|segunda|tercero|tercera|cuarto|cuarta|quinto|quinta|uno|una|dos|tres|cuatro|cinco|[1-5])',
-    pt: '(?:toca|toque|abre|abra|assiste|ver|mostra) (?:isso|esse|essa|este|esta|o video|o post)|(?:toca|toque|abre|abra) (?:o |a |numero )*(?:primeiro|primeira|segundo|segunda|terceiro|terceira|quarto|quarta|quinto|quinta|um|uma|dois|duas|tres|quatro|cinco|[1-5])',
+    en: '(?:play|open|watch|show me) (?:it|this|that|this one|that one|the (?:post|video))|(?:play|open|watch) (?:the |number |post |video |card )*(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|one|two|three|four|five|six|seven|eight|nine|ten|\\d{1,2}(?:st|nd|rd|th)?)(?: one| post| video| card)?',
+    fr: '(?:joue[rz]?|lance[rz]?|ouvre[rz]?|regarde[rz]?) (?:le|la|ca|celui ci|celle ci|ce post|cette video)|(?:joue[rz]?|lance[rz]?|ouvre[rz]?) (?:le |la |numero )*(?:premier|premiere|deuxieme|second|seconde|troisieme|quatrieme|cinquieme|sixieme|septieme|huitieme|neuvieme|dixieme|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|\\d{1,2})',
+    es: '(?:reproduce|pon|abre|mira|ver) (?:lo|la|esto|este|esta|ese|esa|el video|la publicacion)|(?:reproduce|pon|abre) (?:el |la |numero )*(?:primero|primera|segundo|segunda|tercero|tercera|cuarto|cuarta|quinto|quinta|sexto|sexta|septimo|septima|octavo|octava|noveno|novena|decimo|decima|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|\\d{1,2})',
+    pt: '(?:toca|toque|abre|abra|assiste|ver|mostra) (?:isso|esse|essa|este|esta|o video|o post)|(?:toca|toque|abre|abra) (?:o |a |numero )*(?:primeiro|primeira|segundo|segunda|terceiro|terceira|quarto|quarta|quinto|quinta|sexto|sexta|setimo|setima|oitavo|oitava|nono|nona|decimo|decima|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|\\d{1,2})',
   } },
   { id: 'feedNext', screen: '07-my-feeds', doing: 'doFeedNext', words: {
     en: 'next (?:one|post|card|item|video)|next(?! song| track)|down',
@@ -294,15 +333,22 @@ function openAppCommand(raw: string, lang: Lang, t: Strings): Action | null {
 
 const ORDINALS: [RegExp, number][] = [
   // "one" alone is skipped ("play the second one", "this one"); "number one" / "play one" still count.
-  [/\b(?:first|1st|1|premier|premiere|primero|primera|primeiro|primeira|(?:number|numero|play|open|toca|abre|joue|ouvre|reproduce|pon) (?:one|un|une|uno|una|um|uma))\b/, 0],
-  [/\b(?:second|2nd|two|2|deuxieme|seconde?|deux|segundo|segunda|dos|dois|duas)\b/, 1],
-  [/\b(?:third|3rd|three|3|troisieme|trois|tercero|tercera|tres)\b/, 2],
-  [/\b(?:fourth|4th|four|4|quatrieme|quatre|cuarto|cuarta|cuatro|quarto|quarta|quatro)\b/, 3],
-  [/\b(?:fifth|5th|five|5|cinquieme|cinq|quinto|quinta|cinco)\b/, 4],
+  [/\b(?:first|1st|premier|premiere|primero|primera|primeiro|primeira|(?:number|numero|play|open|toca|abre|joue|ouvre|reproduce|pon) (?:one|un|une|uno|una|um|uma))\b/, 0],
+  [/\b(?:second|2nd|two|deuxieme|seconde?|deux|segundo|segunda|dos|dois|duas)\b/, 1],
+  [/\b(?:third|3rd|three|troisieme|trois|tercero|tercera|tres)\b/, 2],
+  [/\b(?:fourth|4th|four|quatrieme|quatre|cuarto|cuarta|cuatro|quarto|quarta|quatro)\b/, 3],
+  [/\b(?:fifth|5th|five|cinquieme|cinq|quinto|quinta|cinco)\b/, 4],
+  [/\b(?:sixth|six|sixieme|sexto|sexta|seis)\b/, 5],
+  [/\b(?:seventh|seven|septieme|sept|septimo|septima|siete|setimo|setima|sete)\b/, 6],
+  [/\b(?:eighth|eight|huitieme|huit|octavo|octava|ocho|oitavo|oitava|oito)\b/, 7],
+  [/\b(?:ninth|nine|neuvieme|neuf|noveno|novena|nueve|nono|nona|nove)\b/, 8],
+  [/\b(?:tenth|ten|dixieme|dix|decimo|decima|diez|dez)\b/, 9],
 ];
-/** "play the second one" → 1. Undefined when no number was said ("play it"). */
+/** "play the second one" → 1, "play number 7" → 6. Undefined when no number was said ("play it"). */
 function ordinalIn(raw: string): number | undefined {
   const said = ` ${tidy(raw)} `;
+  const digits = /\b(\d{1,2})(?:st|nd|rd|th)?\b/.exec(said);
+  if (digits && +digits[1] >= 1) return +digits[1] - 1;
   for (const [re, i] of ORDINALS) if (re.test(said)) return i;
   return undefined;
 }
