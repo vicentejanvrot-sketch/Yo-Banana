@@ -31,7 +31,8 @@ const AWAKE_MS = 6000; // how long Yo Banana waits for a command after the wake 
 const SETTLE_MS = 1100; // pause after you stop talking before acting
 const QUESTION_SETTLE_MS = 2200; // a question gets a longer pause, so you can think mid-sentence
 
-export function VoiceProvider({ onAction, paused = false, children }: { onAction: (a: Action) => void; paused?: boolean; children: React.ReactNode }) {
+/** onAction may return (a promise of) a newer line to show, e.g. "Calling Mom: tap Call" once the contact is found. */
+export function VoiceProvider({ onAction, paused = false, children }: { onAction: (a: Action) => void | string | Promise<string | void>; paused?: boolean; children: React.ReactNode }) {
   const [state, setState] = React.useState<VoiceState>({ status: SR ? 'starting' : 'unavailable' });
   const onActionRef = React.useRef(onAction);
   onActionRef.current = onAction;
@@ -107,7 +108,12 @@ export function VoiceProvider({ onAction, paused = false, children }: { onAction
         // New wake phrase by voice: forget what training learned for the old one.
         updateRef.current({ wake: action.setWake, aliases: { ...s.aliases, wake: [] } });
       }
-      if (action?.screen || action?.url) onActionRef.current(action);
+      if (action?.screen || action?.url || action?.comms) {
+        const shown = { said, at: Date.now() };
+        Promise.resolve(onActionRef.current(action)).then(next => {
+          if (typeof next === 'string' && next) set({ last: { ...shown, doing: next, at: Date.now() } });
+        }).catch(() => {});
+      }
       sleep();
       try { M.abort(); } catch {}
     };
