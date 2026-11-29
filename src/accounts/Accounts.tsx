@@ -131,6 +131,40 @@ function firstMedia(media: any, pick: (m: any) => string | undefined): string | 
   return undefined;
 }
 
+/**
+ * The post's own video, like the My Feeds app plays it: HLS first (it has the
+ * sound), MP4 otherwise. Instagram videos saved behind My Feeds' media proxy
+ * are played straight from Instagram's servers, which is smoother.
+ */
+function playableVideo(media: any): string | undefined {
+  const raw = firstMedia(media, m => m.hlsUrl || m.hls_url) ?? firstMedia(media, m => m.videoUrl || m.video_url);
+  if (!raw) return undefined;
+  try {
+    const u = new URL(raw);
+    if (u.pathname.endsWith('/functions/v1/media-proxy')) {
+      const inner = u.searchParams.get('u');
+      if (inner) {
+        const host = new URL(inner).hostname.toLowerCase();
+        if (host.endsWith('.cdninstagram.com') || host.endsWith('.fbcdn.net')) return inner;
+      }
+    }
+  } catch {}
+  return raw;
+}
+
+/** Instagram links stop working 2–3 days after saving (the hex "oe" time in the link). */
+export function linkExpired(raw?: string): boolean {
+  if (!raw) return false;
+  try {
+    let u = new URL(raw);
+    const inner = u.searchParams.get('u');
+    if (inner) u = new URL(inner);
+    const oe = u.searchParams.get('oe');
+    if (!oe) return false;
+    return parseInt(oe, 16) * 1000 < Date.now() + 10 * 60_000;
+  } catch { return false; }
+}
+
 async function loadFeeds(): Promise<FeedsData> {
   const sb = client('feeds');
   const { data: u } = await sb.auth.getUser();
@@ -157,7 +191,7 @@ async function loadFeeds(): Promise<FeedsData> {
       url: r.url || (platform === 'youtube' && r.video_id ? `https://www.youtube.com/watch?v=${r.video_id}` : undefined),
       videoId: platform === 'youtube' ? r.video_id || undefined : undefined,
       body: r.body || undefined,
-      videoUrl: firstMedia(r.media, m => m.videoUrl || m.video_url || m.hlsUrl || m.hls_url),
+      videoUrl: playableVideo(r.media),
       image: firstMedia(r.media, m => m.image || m.preview || m.url_image) || r.thumbnail_url || undefined,
     };
   });
@@ -200,6 +234,8 @@ export type Accounts = {
   openFeed: (index?: number) => boolean;
   playing: boolean; // the selected post is open in the panel's player
   closeFeed: () => void;
+  /** Asks My Feeds for new Instagram video links when the saved ones expired. */
+  freshVideo: (postId: string) => Promise<string | undefined>;
   loadTravel: (force?: boolean) => void;
   loadFeeds: (force?: boolean) => void;
   refreshAllFeeds: () => void;
@@ -236,6 +272,16 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const [playing, setPlaying] = React.useState(false);
   const closeFeed = React.useCallback(() => setPlaying(false), []);
+  const freshVideo = React.useCallback(async (postId: string) => {
+    try {
+      const { data } = await client('feeds').functions.invoke('refresh-media', { body: { itemId: postId } });
+      const url = data?.refreshed ? playableVideo(data.media) : undefined;
+      if (url) {
+        setFeeds(f => f.data ? { ...f, data: { ...f.data, posts: f.data.posts.map(p => p.id === postId ? { ...p, videoUrl: url } : p) } } : f);
+      }
+      return url;
+    } catch { return undefined; }
+  }, []);
   const at = React.useRef({ travel: 0, feeds: 0 });
 
   React.useEffect(() => {
@@ -308,6 +354,6 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
     if (app === 'travel') setTravel({ loading: false }); else setFeeds({ loading: false });
   }, []);
 
-  const value: Accounts = { email, ready, signIn, signOut, travel, feeds, loadTravel: doLoadTravel, loadFeeds: doLoadFeeds, refreshAllFeeds, feedSel, moveFeed, selectFeed, openFeed, playing, closeFeed };
+  const value: Accounts = { email, ready, signIn, signOut, travel, feeds, loadTravel: doLoadTravel, loadFeeds: doLoadFeeds, refreshAllFeeds, feedSel, moveFeed, selectFeed, openFeed, playing, closeFeed, freshVideo };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

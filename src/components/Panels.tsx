@@ -22,9 +22,9 @@ export function PanelTabs({ active }: { active: string }) {
       {TABS.map(t => {
         const on = t.label === active;
         return (
-          <View key={t.label} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6, marginRight: 8, borderRadius: 999, borderWidth: 2, borderColor: on ? t.color : 'rgba(92,225,255,0.45)', backgroundColor: on ? 'rgba(255,210,63,0.12)' : undefined }}>
-            <Icon name={t.icon} color={on ? t.color : C.cyan} size={20} />
-            <HText numberOfLines={1} style={{ fontSize: 17, marginLeft: 5, color: on ? t.color : C.cyan, fontWeight: on ? '700' : '500' }}>{t.label}</HText>
+          <View key={t.label} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 6, marginRight: 6, borderRadius: 999, borderWidth: 2, borderColor: on ? t.color : 'rgba(92,225,255,0.45)', backgroundColor: on ? 'rgba(255,210,63,0.12)' : undefined }}>
+            <Icon name={t.icon} color={on ? t.color : C.cyan} size={18} />
+            <HText numberOfLines={1} style={{ fontSize: 16, marginLeft: 4, color: on ? t.color : C.cyan, fontWeight: on ? '700' : '500' }}>{t.label}</HText>
           </View>
         );
       })}
@@ -153,7 +153,7 @@ export function FeedsPanel(_: { reading?: boolean }) {
           <HText numberOfLines={1} style={{ flex: 1, fontSize: 22, fontWeight: '700', color: pm.color }}>{it.who}</HText>
           <HText style={{ fontSize: 17, color: C.cyan }}>{ago(it.publishedAt)}</HText>
         </View>
-        <PostPlayer post={it} height={660} noViewer={t.noViewer} />
+        <PostPlayer post={it} height={660} noViewer={t.noViewer} freshVideo={acc.freshVideo} />
         {it.summary ? <HText numberOfLines={3} style={{ fontSize: 20, lineHeight: 28, marginTop: 12 }}>{it.summary}</HText> : null}
       </>
     );
