@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Image } from 'react-native';
 import { C, T } from '../theme';
 import { HText } from './Primitives';
+import { linkExpired } from '../accounts/Accounts';
 import type { FeedPost } from '../accounts/Accounts';
 
 /**
@@ -17,19 +18,21 @@ try { WebView = require('react-native-webview').WebView; } catch { WebView = nul
 
 type Source = { uri: string; headers?: Record<string, string> } | { html: string; baseUrl?: string };
 
-function sourceFor(p: FeedPost): Source | null {
+function sourceFor(p: FeedPost, noFile = false): Source | null {
   if (p.videoId) {
     const q = 'playsinline=1&autoplay=1&rel=0&modestbranding=1&fs=0&iv_load_policy=3';
     // YouTube checks the Referer before it allows embedded playback.
     return { uri: `https://www.youtube.com/embed/${p.videoId}?${q}`, headers: { Referer: 'https://myfeeds.app/' } };
   }
+  // The post's own video file first: it plays right here, with sound. If it fails, the embed below is used.
+  if (p.videoUrl && !noFile) {
+    const esc = p.videoUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+    const poster = p.image ? ` poster="${p.image.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"` : '';
+    return { html: `<html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#000"><video id="v" src="${esc}"${poster} autoplay playsinline controls style="width:100%;height:100vh;object-fit:contain"></video><script>var v=document.getElementById('v');v.addEventListener('error',function(){window.ReactNativeWebView&&window.ReactNativeWebView.postMessage('video-failed')});var p=v.play();if(p&&p.catch)p.catch(function(){v.muted=true;v.play();});</script></body></html>` };
+  }
   const url = p.url ?? '';
   const ig = /instagram\.com\/(?:[^/]+\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]+)/.exec(url);
   if (ig) return { uri: `https://www.instagram.com/${ig[1] === 'reels' ? 'reel' : ig[1]}/${ig[2]}/embed/captioned/` };
-  if (p.videoUrl) {
-    const esc = p.videoUrl.replace(/"/g, '&quot;');
-    return { html: `<html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#000"><video src="${esc}" autoplay playsinline controls style="width:100%;height:100vh;object-fit:contain"></video></body></html>` };
-  }
   const x = /(?:twitter|x)\.com\/[^/]+\/status\/(\d+)/.exec(url);
   if (x) return { uri: `https://platform.twitter.com/embed/Tweet.html?id=${x[1]}&theme=dark&dnt=true` };
   const yt = /(?:youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/.exec(url);
@@ -40,8 +43,19 @@ function sourceFor(p: FeedPost): Source | null {
 /** Only web pages may load inside the player; app links (instagram://, youtube://…) are dropped. */
 const stayInside = (req: { url: string }) => /^(https?:|about:|data:|blob:)/.test(req.url);
 
-export function PostPlayer({ post, height, noViewer }: { post: FeedPost; height: number; noViewer: string }) {
-  const src = sourceFor(post);
+export function PostPlayer({ post, height, noViewer, freshVideo }: { post: FeedPost; height: number; noViewer: string; freshVideo?: (id: string) => Promise<string | undefined> }) {
+  const [fileFailed, setFileFailed] = React.useState(false);
+  const [checking, setChecking] = React.useState(false);
+  const tried = React.useRef<string | null>(null);
+  React.useEffect(() => { setFileFailed(false); }, [post.id]);
+  // Expired Instagram link: get a fresh one from My Feeds before playing.
+  React.useEffect(() => {
+    if (!post.videoUrl || !linkExpired(post.videoUrl) || !freshVideo || tried.current === post.id) return;
+    tried.current = post.id;
+    setChecking(true);
+    freshVideo(post.id).then(u => { if (!u) setFileFailed(true); }).finally(() => setChecking(false));
+  }, [post.id, post.videoUrl]);
+  const src = checking ? null : sourceFor(post, fileFailed);
   const text = post.body || post.summary || post.title;
   return (
     <View style={{ height }}>
@@ -58,6 +72,7 @@ export function PostPlayer({ post, height, noViewer }: { post: FeedPost; height:
             mediaPlaybackRequiresUserAction={false}
             allowsFullscreenVideo={false}
             allowsLinkPreview={false}
+            onMessage={(e: any) => { if (e?.nativeEvent?.data === 'video-failed') setFileFailed(true); }}
             javaScriptEnabled
             domStorageEnabled
           />
