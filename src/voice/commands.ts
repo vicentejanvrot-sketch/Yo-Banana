@@ -9,7 +9,7 @@
 import type { Lang, Strings } from '../i18n';
 
 /** What to do: show a screen, and/or change the wake phrase ("setWake"). */
-export type Action = { screen?: string; doing: string; setWake?: string; id?: CommandId; url?: string; index?: number };
+export type Action = { screen?: string; doing: string; setWake?: string; id?: CommandId; url?: string; index?: number; question?: string };
 
 export type CommandId =
   | 'clear' | 'refreshFeeds' | 'feeds' | 'travel' | 'social' | 'video'
@@ -353,8 +353,45 @@ function ordinalIn(raw: string): number | undefined {
   return undefined;
 }
 
+// "Ask …": everything after it goes to the AI, whatever words it contains.
+const ASK_LEAD: Record<Lang, string> = {
+  en: "(?:ask|question|hey ai)(?:\\s+(?:the\\s+)?(?:ai|a i))?",
+  fr: "(?:demande[rz]?|question)(?:\\s+(?:(?:a|pour)\\s+)?(?:l\\s*ia|l\\s*i\\s*a))?",
+  es: "(?:pregunta(?:r|le)?)(?:\\s+(?:a\\s+)?(?:la\\s+)?ia)?",
+  pt: "(?:pergunta(?:r)?)(?:\\s+(?:pra|para|a)?\\s*(?:a\\s+)?ia)?",
+};
+// A question that starts like one ("what time does…", "where is…").
+const QUESTION_LEAD: Record<Lang, string> = {
+  en: "what|what's|whats|who|why|how|when|where|which|is there|are there|can you|could you|do you|does|tell me|find me|find a|recommend",
+  fr: "qu est ce|quel|quelle|quels|quelles|qui|pourquoi|comment|quand|ou|combien|est ce|dis moi|trouve moi|recommande",
+  es: "que|cual|cuales|quien|por que|como|cuando|donde|cuanto|cuantos|hay|dime|buscame|encuentra|recomienda",
+  pt: "o que|qual|quais|quem|por que|como|quando|onde|quanto|quantos|tem|existe|me diga|me fala|encontra|recomenda",
+};
+
+/** The question in "ask <question>", or "" for a bare "ask", or null when it doesn't start with "ask". */
+function askLead(raw: string, lang: Lang): string | null {
+  for (const l of lang === 'en' ? ['en'] as Lang[] : [lang, 'en'] as Lang[]) {
+    const m = new RegExp(`^\\s*${ASK_LEAD[l]}\\b`).exec(norm(raw));
+    if (m) return raw.slice(m[0].length).replace(/^[\s,.:;!?-]+/, '').trim();
+  }
+  return null;
+}
+
+/** True when what you are saying sounds like a question (Yo Banana then waits a little longer before acting). */
+export function soundsLikeQuestion(raw: string, lang: Lang): boolean {
+  if (askLead(raw, lang) !== null) return true;
+  const said = tidy(raw);
+  return [lang, 'en'].some(l => new RegExp(`^(?:${QUESTION_LEAD[l as Lang]})\\b`).test(said));
+}
+
+const words = (raw: string) => tidy(raw).split(' ').filter(Boolean).length;
+
 /** Maps a command (the words after the wake phrase) to an action, or null if not understood. */
 export function parseCommand(raw: string, lang: Lang, t: Strings, aliases: Aliases = {}): Action | null {
+  const lead = askLead(raw, lang);
+  if (lead !== null) return { id: 'ask', screen: '09-ask-ai', doing: t.doAsk, question: lead || undefined };
+  // A longer question goes to the AI even when one of its words is also a command ("how do I clear…").
+  if (words(raw) >= 4 && soundsLikeQuestion(raw, lang)) return { id: 'ask', screen: '09-ask-ai', doing: t.doAsk, question: raw.trim() };
   const wake = wakeCommand(raw, lang, t);
   if (wake) return wake;
   const app = openAppCommand(raw, lang, t);
@@ -363,9 +400,13 @@ export function parseCommand(raw: string, lang: Lang, t: Strings, aliases: Alias
   const builtIn = matchBuiltIn(raw, lang);
   const id = (builtIn && builtIn !== 'apps' ? builtIn : null) ?? matchAlias(raw, aliases) ?? builtIn;
   const r = id && RULES.find(x => x.id === id);
-  if (!r) return null;
+  if (!r) {
+    // Not a command, but a sentence: treat it as a question for the AI (also follow-ups like "and on Sunday?").
+    return words(raw) >= 3 ? { id: 'ask', screen: '09-ask-ai', doing: t.doAsk, question: raw.trim() } : null;
+  }
   const action: Action = { id: r.id, screen: r.screen, doing: t[r.doing] as string };
   if (r.id === 'feedPlay') action.index = ordinalIn(raw);
+  if (r.id === 'ask' && words(raw) >= 2) action.question = raw.trim();
   return action;
 }
 

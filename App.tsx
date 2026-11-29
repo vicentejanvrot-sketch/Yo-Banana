@@ -13,6 +13,7 @@ import { VoiceBar } from './src/components/Widgets';
 import { SettingsProvider, useSettings } from './src/settings/Settings';
 import { SettingsScreen } from './src/settings/SettingsScreen';
 import { AccountsProvider, useAccounts } from './src/accounts/Accounts';
+import { AskProvider, useAsk } from './src/ask/Ask';
 
 /**
  * Yo Banana. The whole app is one 1920x1080 HUD canvas, scaled to fit the
@@ -56,7 +57,9 @@ export default function App() {
   return (
     <SettingsProvider>
       <AccountsProvider>
-        <Hud />
+        <AskProvider>
+          <Hud />
+        </AskProvider>
       </AccountsProvider>
     </SettingsProvider>
   );
@@ -86,7 +89,8 @@ function Hud() {
   useEffect(() => { if (loaded && !settings.setupDone) setSettingsOpen(true); }, [loaded]);
 
   const accounts = useAccounts();
-  const onAction = (a: { id?: string; screen?: string; url?: string; index?: number }) => {
+  const asker = useAsk();
+  const onAction = (a: { id?: string; screen?: string; url?: string; index?: number; question?: string }) => {
     // "open Spotify": hand over to the phone's own app (Yo Banana stops listening until you come back).
     if (a.url) { Linking.openURL(a.url).catch(() => {}); return; }
     // Feeds are scanned for new posts only when you ask, never on their own.
@@ -103,6 +107,8 @@ function Hud() {
     if (a.id === 'feedLater') accounts?.setFeedStatus('watch_later');
     if (a.id === 'feedUnmark') accounts?.setFeedStatus('not_watched');
     if (a.id === 'clear') accounts?.closeFeed();
+    // "Yo Banana, ask …": send the question to the AI; the answer shows on the Ask AI panel.
+    if (a.id === 'ask' && a.question) asker.ask(a.question);
     if (a.screen) goTo(a.screen);
   };
 

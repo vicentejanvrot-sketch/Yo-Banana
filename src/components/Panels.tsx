@@ -8,6 +8,7 @@ import { useAccounts, TravelRow, PAGE } from '../accounts/Accounts';
 import type { FeedPost, FeedStatus } from '../accounts/Accounts';
 import { useSettings } from '../settings/Settings';
 import { PostPlayer } from './PostPlayer';
+import { useAsk, AskError } from '../ask/Ask';
 
 const TABS: { icon: IconName; label: string; color: string }[] = [
   { icon: 'globe', label: 'Browser', color: C.cyan },
@@ -307,25 +308,56 @@ export function BrowserPanel({ height = 490 }: { height?: number }) {
   );
 }
 
-/** Ask AI answer panel. */
+/** Ask AI: your spoken question and the AI's short answer (with where it came from). */
 export function AskAIPanel() {
-  const recs = [['1. Sunny Side Café', '4.6★ · 6 min · eggs, coffee, quiet'], ['2. The Corner Nosh', '4.5★ · 9 min · busy, go early'], ['3. Crêpe House', '4.4★ · 8 min · crêpes, takes reservations']];
+  const { t } = useSettings();
+  const { state } = useAsk();
+  const errText: Record<AskError, string> = { signin: t.askSignIn, 'not-allowed': t.askNotAllowed, busy: t.askBusy, offline: t.askOffline, failed: t.askFailed };
+
+  let body: React.ReactNode;
+  if (state.status === 'idle') body = <PanelNote text={t.askIdle} />;
+  else if (state.status === 'thinking') body = <PanelNote text={t.askThinking} color={C.purple} />;
+  else if (state.status === 'error') body = <PanelNote text={errText[state.error ?? 'failed']} color={state.error === 'signin' ? C.yellow : C.red} />;
+  else if (state.refused) body = <PanelNote text={t.askRefused} />;
+  else {
+    // Numbered lines ("1. Name - detail") are drawn like a list: name in yellow, detail in cyan.
+    const lines = (state.answer ?? '').split(/\n+/).map(l => l.trim()).filter(Boolean);
+    body = (
+      <View style={{ marginTop: 20 }}>
+        {lines.map((l, i) => {
+          const m = /^(\d+[.)]\s*)(.+?)(?:\s+[-–—:]\s+(.+))?$/.exec(l);
+          if (!m) return <HText key={i} style={{ fontSize: 24, lineHeight: 34, marginTop: i ? 12 : 0 }}>{l}</HText>;
+          return (
+            <View key={i} style={{ marginTop: 14 }}>
+              <HText style={{ fontSize: 23, fontWeight: '700', color: C.yellow }}>{m[1] + m[2]}</HText>
+              {m[3] ? <HText style={{ fontSize: 22, lineHeight: 30, color: C.cyan }}>{m[3]}</HText> : null}
+            </View>
+          );
+        })}
+        {state.sources?.length ? (
+          <View style={{ marginTop: 22 }}>
+            <Label color={C.purple}>{t.askSources}</Label>
+            {state.sources.map(src => (
+              <HText key={src.url} numberOfLines={1} style={{ fontSize: 17, color: C.cyan, opacity: 0.8, marginTop: 4 }}>{src.title}</HText>
+            ))}
+          </View>
+        ) : null}
+      </View>
+    );
+  }
+
   return (
-    <SidePanel color={C.purple} footer="“directions to number 1” · “save to Travel One” · “close”">
+    <SidePanel color={C.purple} footer={t.askHint}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <Icon name="spark" color={C.purple} size={46} />
         <HText style={{ fontSize: 30, fontWeight: '800', color: C.purple, marginLeft: 14 }}>Ask AI</HText>
       </View>
-      <Panel color={C.green} style={{ marginTop: 20, padding: 16, borderRadius: 16, borderWidth: 2 }}>
-        <HText style={{ fontSize: 24, color: C.green }}>“Yo Banana, find a good brunch spot near me for tomorrow”</HText>
-      </Panel>
-      <HText style={{ fontSize: 24, lineHeight: 34, marginTop: 22 }}>Here are 3 within a 10 minute walk, open Sunday at 9:</HText>
-      {recs.map(([a, b]) => (
-        <View key={a} style={{ marginTop: 16 }}>
-          <HText style={{ fontSize: 23, fontWeight: '700', color: C.yellow }}>{a}</HText>
-          <HText style={{ fontSize: 22, color: C.cyan }}>{b}</HText>
-        </View>
-      ))}
+      {state.question ? (
+        <Panel color={C.green} style={{ marginTop: 20, padding: 16, borderRadius: 16, borderWidth: 2 }}>
+          <HText numberOfLines={3} style={{ fontSize: 24, color: C.green }}>“{state.question}”</HText>
+        </Panel>
+      ) : null}
+      {body}
     </SidePanel>
   );
 }

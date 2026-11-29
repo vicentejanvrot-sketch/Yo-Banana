@@ -25,7 +25,8 @@ const CONF: Record<AppId, { url: string; key: string }> = {
 };
 
 const clients: Partial<Record<AppId, SupabaseClient>> = {};
-function client(app: AppId): SupabaseClient {
+/** The signed-in Supabase client for one of your apps (Travel One also runs Yo Banana's Ask AI). */
+export function client(app: AppId): SupabaseClient {
   if (!clients[app]) {
     clients[app] = createClient(CONF[app].url, CONF[app].key, {
       auth: { storage: AsyncStorage, storageKey: `yb.${app}.auth`, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
