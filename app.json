@@ -89,6 +89,12 @@
           "savePhotosPermission": "Yo Banana doesn't save to your photos. This is required by a voice add-on the app includes.",
           "isAccessMediaLocationEnabled": false
         }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Yo Banana looks up the person you name when you say “call …” or “text …”."
+        }
       ]
     ],
     "extra": {

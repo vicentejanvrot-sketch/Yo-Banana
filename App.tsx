@@ -14,6 +14,8 @@ import { SettingsProvider, useSettings } from './src/settings/Settings';
 import { SettingsScreen } from './src/settings/SettingsScreen';
 import { AccountsProvider, useAccounts } from './src/accounts/Accounts';
 import { AskProvider, useAsk } from './src/ask/Ask';
+import { reach } from './src/voice/reach';
+import type { Action } from './src/voice/commands';
 
 /**
  * Yo Banana. The whole app is one 1920x1080 HUD canvas, scaled to fit the
@@ -83,14 +85,16 @@ function Hud() {
   }, [index]);
 
   const screen = SCREENS[index];
-  const { loaded, settings } = useSettings();
+  const { loaded, settings, t } = useSettings();
   const [settingsOpen, setSettingsOpen] = useState(false);
   // First launch: show Settings so the language and wake phrase can be chosen.
   useEffect(() => { if (loaded && !settings.setupDone) setSettingsOpen(true); }, [loaded]);
 
   const accounts = useAccounts();
   const asker = useAsk();
-  const onAction = (a: { id?: string; screen?: string; url?: string; index?: number; question?: string }) => {
+  const onAction = (a: Action) => {
+    // "call Mom" / "text Paul saying …": opens the phone's call or message screen, filled in; you tap Call or Send.
+    if (a.comms) return reach(a.comms, t);
     // "open Spotify": hand over to the phone's own app (Yo Banana stops listening until you come back).
     if (a.url) { Linking.openURL(a.url).catch(() => {}); return; }
     // Feeds are scanned for new posts only when you ask, never on their own.

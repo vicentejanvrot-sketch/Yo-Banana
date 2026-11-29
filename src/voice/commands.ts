@@ -9,12 +9,22 @@
 import type { Lang, Strings } from '../i18n';
 
 /** What to do: show a screen, and/or change the wake phrase ("setWake"). */
-export type Action = { screen?: string; doing: string; setWake?: string; id?: CommandId; url?: string; index?: number; question?: string };
+export type Action = { screen?: string; doing: string; setWake?: string; id?: CommandId; url?: string; index?: number; question?: string; comms?: Comms };
+
+/** How to reach someone: a phone call, FaceTime, Apple Messages (SMS/iMessage) or WhatsApp. */
+export type Via = 'phone' | 'facetime' | 'sms' | 'whatsapp';
+/**
+ * "call Mom", "text Paul saying I'm late", "WhatsApp Ana I'm here".
+ * who = the name or number as said; body = the message, when it was clearly
+ * separated ("saying …"). Without a separator, body is undefined and the
+ * contact lookup works out where the name ends ("text Mom I'm on my way").
+ */
+export type Comms = { kind: 'call' | 'text'; via: Via; who: string; body?: string };
 
 export type CommandId =
   | 'clear' | 'refreshFeeds' | 'feeds' | 'travel' | 'social' | 'video'
   | 'music' | 'mail' | 'messages' | 'ask' | 'apps' | 'settings' | 'photosApp' | 'photos' | 'openApp' | 'feedPlay' | 'feedNext' | 'feedPrev' | 'feedClose'
-  | 'feedSeen' | 'feedLike' | 'feedLater' | 'feedUnmark' | 'feedMore' | 'feedLess';
+  | 'feedSeen' | 'feedLike' | 'feedLater' | 'feedUnmark' | 'feedMore' | 'feedLess' | 'call' | 'text';
 
 export type Aliases = Record<string, string[]>;
 
@@ -384,12 +394,105 @@ export function soundsLikeQuestion(raw: string, lang: Lang): boolean {
   return [lang, 'en'].some(l => new RegExp(`^(?:${QUESTION_LEAD[l as Lang]})\\b`).test(said));
 }
 
+// ---- Calls and texts ------------------------------------------------------
+// The verb must open the command: "call Mom", "appelle Marie", "llama a Ana", "liga pro João".
+// Group 1 (optional) names the app when the verb says it ("whatsapp Ana", "facetime Paul").
+const CALL_VERB: Record<Lang, string> = {
+  en: "(?:please\\s+)?(?:(facetime)(?:\\s+audio)?|(?:make\\s+a\\s+)?(?:(whatsapp)\\s+)?(?:call|phone|ring|dial)(?:\\s+to)?)",
+  fr: "(?:(facetime)|(?:passe[rz]?\\s+un\\s+)?(?:appel(?:\\s+(whatsapp))?\\s+a|appelle[rz]?|telephone[rz]?(?:\\s+a)?))",
+  es: "(?:(facetime)(?:\\s+a)?|(?:haz\\s+una\\s+)?(?:llamada(?:\\s+de\\s+(whatsapp))?\\s+a|llama(?:r|le)?(?:\\s+a)?|marca(?:r|le)?(?:\\s+a)?|telefonea(?:r)?(?:\\s+a)?))",
+  pt: "(?:(facetime)(?:\\s+(?:com|pra|para|pro))?|(?:faz\\s+uma\\s+)?(?:ligacao(?:\\s+de\\s+(whatsapp))?\\s+(?:pra|para|pro|ao|a)|liga(?:r)?(?:\\s+(?:pra|para|pro|pro|ao|a|pra\\s+a|para\\s+o|para\\s+a))?|telefona(?:r)?(?:\\s+(?:pra|para|pro))?))",
+};
+const TEXT_VERB: Record<Lang, string> = {
+  en: "(?:please\\s+)?(?:send\\s+(?:a\\s+|an\\s+)?(?:(whatsapp)|(imessage)|text|sms|message)(?:\\s+message)?\\s+to|(whatsapp)|(imessage)|text|sms|message|tell(?!\\s+(?:me|us)\\b)|send)",
+  fr: "(?:envoie[rz]?\\s+(?:un\\s+|une\\s+)?(?:(whatsapp)|(imessage)|message|texto|sms|texte)(?:\\s+(?:(whatsapp)))?\\s+a|ecri[st](?:\\s+a)?|textote[rz]?|dis\\s+a)",
+  es: "(?:(?:manda|envia)(?:r|le)?\\s+(?:un\\s+)?(?:(whatsapp)|(imessage)|mensaje|texto|sms)(?:\\s+de\\s+(whatsapp))?\\s+a|escribe(?:le)?\\s+a|dile\\s+a)",
+  pt: "(?:(?:manda|envia)(?:r)?\\s+(?:uma\\s+|um\\s+)?(?:(whatsapp|zap)|(imessage)|mensagem|texto|sms)(?:\\s+(?:no|pelo)\\s+(whatsapp|zap))?\\s+(?:pra|para|pro|ao|a)|escreve(?:r)?\\s+(?:pra|para|pro)|fala(?:r)?\\s+(?:pra|para|pro)|diz(?:er)?\\s+(?:pra|para|pro))",
+};
+// What separates the person from the message: "text Paul saying I'm late".
+const BODY_SEP: Record<Lang, string> = {
+  en: "saying|that says|to say|and say|and tell (?:him|her|them)|that",
+  fr: "en disant|disant|pour dire|qui dit|que",
+  es: "diciendo|que diga|que dice|que",
+  pt: "dizendo|falando|que diz|que",
+};
+// "on WhatsApp", "par iMessage", "por WhatsApp", "pelo zap" at the end of the name or message.
+const VIA_TAIL = "(?:on|with|via|through|by|using|in|over|sur|par|avec|en|por|pelo|pela|no|na|com)\\s+(?:(whats\\s*app|zap)|(i\\s*message|messages|sms|text(?:o)?)|(facetime))";
+// "a text" / "a message" left in the name: "send Paul a text saying hi".
+const NAME_TAIL = "\\s+(?:a|an|un|une|uma|um)\\s+(?:text|message|whatsapp|imessage|texto|mensaje|mensagem|sms)$";
+// Spoken digits, for numbers the recogniser writes as words ("seven eight zero …").
+const DIGIT_WORDS: Record<string, string> = {
+  zero: '0', oh: '0', o: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9',
+  un: '1', une: '1', deux: '2', trois: '3', quatre: '4', cinq: '5', sept: '7', huit: '8', neuf: '9',
+  cero: '0', uno: '1', dos: '2', tres: '3', cuatro: '4', cinco: '5', seis: '6', siete: '7', ocho: '8', nueve: '9',
+  um: '1', dois: '2', quatro: '4', sete: '7', oito: '8', nove: '9',
+};
+
+/** "seven eight zero 555 12 34" → "7805551234"; returns the text unchanged when it isn't a number. */
+export function spokenNumber(who: string): string | null {
+  const parts = tidy(who).split(' ').filter(Boolean);
+  if (!parts.length) return null;
+  let out = /^\s*\+/.test(who) ? '+' : '';
+  for (const w of parts) {
+    if (/^\d+$/.test(w)) out += w;
+    else if (DIGIT_WORDS[w]) out += DIGIT_WORDS[w];
+    else if (w === 'plus') out += out ? '' : '+';
+    else return null;
+  }
+  return out.replace(/\D/g, '').length >= 3 ? out : null;
+}
+
+const cut = (raw: string, from: number, to?: number) => raw.slice(from, to).replace(/^[\s,.:;!?-]+|[\s,.:;!?-]+$/g, '');
+
+/** "call Mom", "text Paul saying I'm late on WhatsApp", "WhatsApp Ana I'm here". Null when it isn't a call or text. */
+export function commsCommand(raw: string, lang: Lang, t: Strings): Action | null {
+  const n = norm(raw);
+  for (const l of lang === 'en' ? ['en'] as Lang[] : [lang, 'en'] as Lang[]) {
+    for (const kind of ['call', 'text'] as const) {
+      const m = new RegExp(`^\\s*(?:${kind === 'call' ? CALL_VERB[l] : TEXT_VERB[l]})\\s+(?=\\S)`).exec(n);
+      if (!m) continue;
+      const named = m.slice(1).filter(Boolean).map(x => x.replace(/\s/g, ''));
+      let via: Via = kind === 'call' ? 'phone' : 'sms';
+      if (named.some(x => x === 'whatsapp' || x === 'zap')) via = 'whatsapp';
+      else if (named.includes('facetime')) via = 'facetime';
+      // Split "who" from "body" on the first separator word (texts only).
+      const start = m[0].length;
+      const end = raw.trimEnd().length;
+      const sep = kind === 'text' ? new RegExp(`\\s(?:${BODY_SEP[l]})\\s`).exec(n.slice(start, end)) : null;
+      let whoEnd = sep ? start + sep.index : end;
+      const bodyStart = sep ? start + sep.index + sep[0].length : -1;
+      let bodyEnd = end;
+      // "on WhatsApp" at the end of the name, or of the message.
+      const tail = (from: number, to: number) => {
+        const v = new RegExp(`\\s${VIA_TAIL}\\s*$`).exec(n.slice(0, to));
+        if (!v || v.index < from) return null;
+        via = v[1] ? 'whatsapp' : v[3] && kind === 'call' ? 'facetime' : kind === 'call' ? 'phone' : 'sms';
+        return v.index;
+      };
+      if (sep) bodyEnd = tail(bodyStart - 1, end) ?? end;
+      whoEnd = tail(start - 1, whoEnd) ?? whoEnd;
+      const nt = new RegExp(NAME_TAIL).exec(n.slice(start, whoEnd).trimEnd());
+      if (nt) whoEnd = start + nt.index;
+      const body = sep ? cut(raw, bodyStart, bodyEnd) : undefined;
+      const who = cut(raw, start, whoEnd);
+      if (!who) return null;
+      const comms: Comms = { kind, via, who, body: body || undefined };
+      const doing = via === 'facetime' ? t.doFaceTime(who) : kind === 'call' ? t.doCall(who) : t.doText(who);
+      return { id: kind, doing, comms };
+    }
+  }
+  return null;
+}
+
 const words = (raw: string) => tidy(raw).split(' ').filter(Boolean).length;
 
 /** Maps a command (the words after the wake phrase) to an action, or null if not understood. */
 export function parseCommand(raw: string, lang: Lang, t: Strings, aliases: Aliases = {}): Action | null {
   const lead = askLead(raw, lang);
   if (lead !== null) return { id: 'ask', screen: '09-ask-ai', doing: t.doAsk, question: lead || undefined };
+  // "call Mom" / "text Paul saying …": before the question check, so "text Ana what time is dinner" is a text.
+  const comms = commsCommand(raw, lang, t);
+  if (comms) return comms;
   // A longer question goes to the AI even when one of its words is also a command ("how do I clear…").
   if (words(raw) >= 4 && soundsLikeQuestion(raw, lang)) return { id: 'ask', screen: '09-ask-ai', doing: t.doAsk, question: raw.trim() };
   const wake = wakeCommand(raw, lang, t);
