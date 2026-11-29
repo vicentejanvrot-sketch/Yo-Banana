@@ -95,6 +95,13 @@ function Hud() {
     if (a.id === 'feedPrev') accounts?.moveFeed(-1);
     if (a.id === 'feedPlay') { accounts?.openFeed(a.index); return; }
     if (a.id === 'feedClose') accounts?.closeFeed();
+    if (a.id === 'feedMore') accounts?.pageFeed(1);
+    if (a.id === 'feedLess') accounts?.pageFeed(-1);
+    // Same statuses as the My Feeds app, saved to your My Feeds account (the card on screen, or the open post).
+    if (a.id === 'feedSeen') accounts?.setFeedStatus('watched');
+    if (a.id === 'feedLike') accounts?.setFeedStatus('liked');
+    if (a.id === 'feedLater') accounts?.setFeedStatus('watch_later');
+    if (a.id === 'feedUnmark') accounts?.setFeedStatus('not_watched');
     if (a.id === 'clear') accounts?.closeFeed();
     if (a.screen) goTo(a.screen);
   };

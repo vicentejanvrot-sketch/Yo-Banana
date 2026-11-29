@@ -114,8 +114,14 @@ async function loadTravel(): Promise<TravelData | null> {
 
 // ---------- My Feeds ----------
 
+/** The statuses the My Feeds app uses for each post (shown there as New, Seen, Liked, Watch later). */
+export type FeedStatus = 'not_watched' | 'watched' | 'liked' | 'watch_later';
+export const PAGE = 5; // cards shown at once in the panel
+const MAX_POSTS = 30;
+
 export type FeedPost = {
   id: string; platform: string; who: string; title: string; summary?: string; publishedAt?: string; fresh: boolean; video: boolean; url?: string;
+  status: FeedStatus;
   videoId?: string; body?: string; videoUrl?: string; image?: string; // what the in-panel player needs
 };
 export type FeedsData = { posts: FeedPost[]; newCount: number; lastRun?: string };
@@ -171,7 +177,7 @@ async function loadFeeds(): Promise<FeedsData> {
   if (!u.user) throw new Error('signed-out');
   const [items, fresh, runs] = await Promise.all([
     sb.from('items').select('id, platform, title, url, channel_name, author_handle, published_at, user_status, video_id, body, media, thumbnail_url, item_analysis(short_summary)')
-      .order('published_at', { ascending: false, nullsFirst: false }).limit(6),
+      .order('published_at', { ascending: false, nullsFirst: false }).limit(MAX_POSTS),
     sb.from('items').select('id', { count: 'exact', head: true }).or('user_status.is.null,user_status.eq.not_watched'),
     sb.from('runs').select('started_at, finished_at, status').order('started_at', { ascending: false }).limit(1),
   ]);
@@ -187,6 +193,7 @@ async function loadFeeds(): Promise<FeedsData> {
       summary: a?.short_summary || undefined,
       publishedAt: r.published_at || undefined,
       fresh: !r.user_status || r.user_status === 'not_watched',
+      status: (['watched', 'liked', 'watch_later'].includes(r.user_status) ? r.user_status : 'not_watched') as FeedStatus,
       video: platform === 'youtube' || !!r.video_id,
       url: r.url || (platform === 'youtube' && r.video_id ? `https://www.youtube.com/watch?v=${r.video_id}` : undefined),
       videoId: platform === 'youtube' ? r.video_id || undefined : undefined,
@@ -229,6 +236,10 @@ export type Accounts = {
   feeds: Load<FeedsData> & { scanning?: { done: number; total: number } };
   feedSel: number; // which post card is highlighted (0 = first)
   moveFeed: (delta: number) => void;
+  /** Shows the next (1) or previous (-1) five cards. */
+  pageFeed: (delta: number) => void;
+  /** Marks a post (the highlighted one by default) the way the My Feeds app does. Saved to your My Feeds account. */
+  setFeedStatus: (status: FeedStatus, index?: number) => Promise<boolean>;
   selectFeed: (index: number) => void;
   /** Plays a post inside the My Feeds panel (never in another app). */
   openFeed: (index?: number) => boolean;
@@ -258,8 +269,34 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
   feedsRef.current = feeds;
   const selRef = React.useRef(0);
   selRef.current = feedSel;
-  const shown = () => Math.min(5, feedsRef.current.data?.posts.length ?? 0);
+  const shown = () => feedsRef.current.data?.posts.length ?? 0;
   const moveFeed = React.useCallback((d: number) => { const n = shown(); if (n) setFeedSel(i => (i + d + n) % n); }, []);
+  const pageFeed = React.useCallback((d: number) => {
+    const n = shown();
+    if (!n) return;
+    const pages = Math.ceil(n / PAGE);
+    setFeedSel(i => ((Math.floor(i / PAGE) + d + pages) % pages) * PAGE);
+  }, []);
+  const setFeedStatus = React.useCallback(async (status: FeedStatus, i?: number) => {
+    const posts = feedsRef.current.data?.posts ?? [];
+    const post = posts[i ?? selRef.current];
+    if (!post) return false;
+    const before = post.status;
+    const patch = (st: FeedStatus) => setFeeds(f => {
+      if (!f.data) return f;
+      const was = f.data.posts.find(p => p.id === post.id);
+      const delta = was ? (was.fresh ? 1 : 0) - (st === 'not_watched' ? 1 : 0) : 0;
+      const data = { ...f.data, newCount: Math.max(0, f.data.newCount - delta), posts: f.data.posts.map(p => p.id === post.id ? { ...p, status: st, fresh: st === 'not_watched' } : p) };
+      AsyncStorage.setItem(CACHE.feeds, JSON.stringify(data)).catch(() => {});
+      return { ...f, data };
+    });
+    patch(status); // shows right away; put back if My Feeds refuses
+    try {
+      const { error } = await client('feeds').from('items').update({ user_status: status }).eq('id', post.id);
+      if (error) throw error;
+      return true;
+    } catch { patch(before); return false; }
+  }, []);
   const selectFeed = React.useCallback((i: number) => { const n = shown(); if (n) setFeedSel(Math.max(0, Math.min(n - 1, i))); }, []);
   const openFeed = React.useCallback((i?: number) => {
     const posts = feedsRef.current.data?.posts ?? [];
@@ -354,6 +391,6 @@ export function AccountsProvider({ children }: { children: React.ReactNode }) {
     if (app === 'travel') setTravel({ loading: false }); else setFeeds({ loading: false });
   }, []);
 
-  const value: Accounts = { email, ready, signIn, signOut, travel, feeds, loadTravel: doLoadTravel, loadFeeds: doLoadFeeds, refreshAllFeeds, feedSel, moveFeed, selectFeed, openFeed, playing, closeFeed, freshVideo };
+  const value: Accounts = { email, ready, signIn, signOut, travel, feeds, loadTravel: doLoadTravel, loadFeeds: doLoadFeeds, refreshAllFeeds, feedSel, moveFeed, pageFeed, setFeedStatus, selectFeed, openFeed, playing, closeFeed, freshVideo };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

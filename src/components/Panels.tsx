@@ -4,7 +4,8 @@ import Svg, { Defs, LinearGradient, Stop, Rect, Circle, Path } from 'react-nativ
 import { C, T } from '../theme';
 import { HText, Panel, Label, SayHint, Divider } from './Primitives';
 import { Icon, IconName } from './Icon';
-import { useAccounts, TravelRow } from '../accounts/Accounts';
+import { useAccounts, TravelRow, PAGE } from '../accounts/Accounts';
+import type { FeedPost, FeedStatus } from '../accounts/Accounts';
 import { useSettings } from '../settings/Settings';
 import { PostPlayer } from './PostPlayer';
 
@@ -131,6 +132,44 @@ function ago(iso?: string) {
 }
 
 /** My Feeds: your latest posts and their AI summaries. Scans for new posts only on "refresh all feeds". */
+/** Status as My Feeds shows it; posts cached by an older version only know new / not new. */
+const statusOf = (p: FeedPost): FeedStatus => p.status ?? (p.fresh ? 'not_watched' : 'watched');
+const STATUS_COLOR: Record<FeedStatus, string> = { not_watched: C.green, watched: C.cyan, liked: C.red, watch_later: C.purple };
+
+/** Seen · Like · Later buttons; tapping the active one sets the post back to new. */
+function StatusButtons({ post, index }: { post: FeedPost; index: number }) {
+  const acc = useAccounts();
+  const { t } = useSettings();
+  const [failed, setFailed] = React.useState(false);
+  const cur = statusOf(post);
+  const set = (st: FeedStatus) => {
+    setFailed(false);
+    acc?.setFeedStatus(cur === st ? 'not_watched' : st, index).then(ok => { if (!ok) setFailed(true); });
+  };
+  const btns: [FeedStatus, string][] = [['watched', t.btnSeen], ['liked', `♥ ${t.btnLike}`], ['watch_later', t.btnLater]];
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
+      {btns.map(([st, label]) => {
+        const on = cur === st;
+        return (
+          <Pressable key={st} onPress={() => set(st)} hitSlop={6} style={{ paddingVertical: 6, paddingHorizontal: 14, marginRight: 10, borderRadius: 18, borderWidth: 2, borderColor: STATUS_COLOR[st], backgroundColor: on ? STATUS_COLOR[st] : 'transparent' }}>
+            <HText style={{ fontSize: T.tiny, fontWeight: '800', color: on ? '#000' : STATUS_COLOR[st] }}>{label}</HText>
+          </Pressable>
+        );
+      })}
+      {failed ? <HText style={{ fontSize: T.tiny, color: C.red }}>{t.statusFailed}</HText> : null}
+    </View>
+  );
+}
+
+function StatusBadge({ post }: { post: FeedPost }) {
+  const { t } = useSettings();
+  const st = statusOf(post);
+  if (st === 'not_watched') return null;
+  const label = st === 'watched' ? t.badgeSeen : st === 'liked' ? t.badgeLiked : t.badgeLater;
+  return <HText style={{ fontSize: 16, fontWeight: '800', color: STATUS_COLOR[st], marginLeft: 8 }}>{label}</HText>;
+}
+
 export function FeedsPanel(_: { reading?: boolean }) {
   const acc = useAccounts();
   const { t } = useSettings();
@@ -151,14 +190,25 @@ export function FeedsPanel(_: { reading?: boolean }) {
           <HText style={{ fontSize: 22, fontWeight: '800', color: C.yellow, marginRight: 10 }}>{acc.feedSel + 1}</HText>
           <HText style={{ fontSize: 18, fontWeight: '800', color: pm.color, marginRight: 10 }}>{pm.short}</HText>
           <HText numberOfLines={1} style={{ flex: 1, fontSize: 22, fontWeight: '700', color: pm.color }}>{it.who}</HText>
-          <HText style={{ fontSize: 17, color: C.cyan }}>{ago(it.publishedAt)}</HText>
+          <StatusBadge post={it} />
+          <HText style={{ fontSize: 17, color: C.cyan, marginLeft: 10 }}>{ago(it.publishedAt)}</HText>
         </View>
-        <PostPlayer post={it} height={660} noViewer={t.noViewer} freshVideo={acc.freshVideo} />
-        {it.summary ? <HText numberOfLines={3} style={{ fontSize: 20, lineHeight: 28, marginTop: 12 }}>{it.summary}</HText> : null}
+        <PostPlayer post={it} height={610} noViewer={t.noViewer} freshVideo={acc.freshVideo} />
+        <StatusButtons post={it} index={acc.feedSel} />
+        {it.summary ? <HText numberOfLines={2} style={{ fontSize: 20, lineHeight: 28, marginTop: 10 }}>{it.summary}</HText> : null}
       </>
     );
   }
-  else body = (
+  else {
+  const n = d.posts.length;
+  const start = Math.floor((acc.feedSel ?? 0) / PAGE) * PAGE;
+  const page = d.posts.slice(start, start + PAGE);
+  const PageBtn = ({ label, delta, off }: { label: string; delta: number; off: boolean }) => (
+    <Pressable disabled={off} onPress={() => acc.pageFeed(delta)} hitSlop={8} style={{ paddingVertical: 6, paddingHorizontal: 16, borderRadius: 18, borderWidth: 2, borderColor: off ? C.dimLine : C.yellow }}>
+      <HText style={{ fontSize: T.tiny, fontWeight: '800', color: off ? C.dimLine : C.yellow }}>{label}</HText>
+    </Pressable>
+  );
+  body = (
     <>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <Label>{d.newCount ? `${t.feedsLatest} · ${t.feedsNew(d.newCount)}` : t.feedsLatest}</Label>
@@ -166,7 +216,8 @@ export function FeedsPanel(_: { reading?: boolean }) {
           {s?.scanning ? t.scanning(s.scanning.done, s.scanning.total) : d.lastRun ? t.lastRefresh(new Date(d.lastRun).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : ''}
         </HText>
       </View>
-      {d.posts.length ? d.posts.slice(0, 5).map((it, i) => {
+      {page.length ? page.map((it, k) => {
+        const i = start + k; // card number stays the same on every page: 6, 7, 8…
         const pm = PLATFORM[it.platform] ?? { short: it.platform.slice(0, 2).toUpperCase(), color: C.cyan };
         const on = i === (acc?.feedSel ?? 0);
         return (
@@ -179,16 +230,26 @@ export function FeedsPanel(_: { reading?: boolean }) {
             </View>
             <View style={{ flex: 1, marginLeft: 14 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <HText numberOfLines={1} style={{ flex: 1, fontSize: 21, fontWeight: '700', color: pm.color }}>{it.who}{it.video ? '  ▶' : ''}{it.fresh ? '  ●' : ''}</HText>
+                <HText numberOfLines={1} style={{ flex: 1, fontSize: 21, fontWeight: '700', color: pm.color }}>{it.who}{it.video ? '  ▶' : ''}{statusOf(it) === 'not_watched' ? '  ●' : ''}</HText>
+                <StatusBadge post={it} />
                 <HText style={{ fontSize: 17, color: C.cyan, marginLeft: 8 }}>{ago(it.publishedAt)}</HText>
               </View>
-              <HText numberOfLines={2} style={{ fontSize: 20, lineHeight: 27, marginTop: 2 }}>{it.summary || it.title}</HText>
+              <HText numberOfLines={on ? 1 : 2} style={{ fontSize: 20, lineHeight: 27, marginTop: 2 }}>{it.summary || it.title}</HText>
+              {on ? <StatusButtons post={it} index={i} /> : null}
             </View>
           </Pressable>
         );
       }) : <PanelNote text={t.feedsEmpty} />}
+      {n > PAGE ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 }}>
+          <PageBtn label="▲" delta={-1} off={start === 0} />
+          <HText style={{ fontSize: T.tiny, color: C.cyan }}>{t.feedsPage(start + 1, Math.min(n, start + PAGE), n)}</HText>
+          <PageBtn label="▼" delta={1} off={start + PAGE >= n} />
+        </View>
+      ) : null}
     </>
   );
+  }
   return <SidePanel color={C.yellow} tab="My Feeds" footer={acc?.playing ? t.playerHint : t.feedsHint}>{body}</SidePanel>;
 }
 
