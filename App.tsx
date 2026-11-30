@@ -92,9 +92,20 @@ function Hud() {
 
   const accounts = useAccounts();
   const asker = useAsk();
+  // Tip shown before a video app opens: how to keep it floating over Yo Banana (Picture in Picture).
+  const [pipTip, setPipTip] = useState<string | undefined>();
+  const pipTimer = React.useRef<any>(null);
   const onAction = (a: Action) => {
     // "call Mom" / "text Paul saying …": opens the phone's call or message screen, filled in; you tap Call or Send.
     if (a.comms) return reach(a.comms, t);
+    // Netflix / YouTube: show the floating-window tip for a few seconds, then open the app.
+    if (a.url && a.pip) {
+      const url = a.url;
+      clearTimeout(pipTimer.current);
+      setPipTip(t.pipTip(a.pip));
+      pipTimer.current = setTimeout(() => { setPipTip(undefined); Linking.openURL(url).catch(() => {}); }, 4500);
+      return;
+    }
     // "open Spotify": hand over to the phone's own app (Yo Banana stops listening until you come back).
     if (a.url) { Linking.openURL(a.url).catch(() => {}); return; }
     // Feeds are scanned for new posts only when you ask, never on their own.
@@ -145,6 +156,13 @@ function Hud() {
         <View pointerEvents="none" style={{ position: 'absolute', bottom: 40, left: 0, right: screen.panel ? 620 : 0, alignItems: 'center' }}>
           <VoiceBar />
         </View>
+        {pipTip ? (
+          <View pointerEvents="none" style={{ position: 'absolute', top: 360, left: 360, right: 360, alignItems: 'center' }}>
+            <View style={{ borderWidth: 2, borderColor: C.cyan, borderRadius: 24, paddingHorizontal: 40, paddingVertical: 28, backgroundColor: 'rgba(7,10,28,0.85)' }}>
+              <HText style={{ color: C.cyan, fontSize: 34, lineHeight: 48, textAlign: 'center' }}>{pipTip}</HText>
+            </View>
+          </View>
+        ) : null}
         {showLabel && (
           <View style={{ position: 'absolute', top: 120, left: 0, right: 0, alignItems: 'center' }}>
             <HText style={{ color: C.cyan, fontSize: 20 }}>

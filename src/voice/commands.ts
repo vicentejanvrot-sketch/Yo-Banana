@@ -9,7 +9,7 @@
 import type { Lang, Strings } from '../i18n';
 
 /** What to do: show a screen, and/or change the wake phrase ("setWake"). */
-export type Action = { screen?: string; doing: string; setWake?: string; id?: CommandId; url?: string; index?: number; question?: string; comms?: Comms };
+export type Action = { screen?: string; doing: string; setWake?: string; id?: CommandId; url?: string; index?: number; question?: string; comms?: Comms; pip?: string };
 
 /** How to reach someone: a phone call, FaceTime, Apple Messages (SMS/iMessage) or WhatsApp. */
 export type Via = 'phone' | 'facetime' | 'sms' | 'whatsapp';
@@ -308,10 +308,11 @@ function wakeCommand(raw: string, lang: Lang, t: Strings): Action | null {
  * Social apps (Instagram, TikTok…) are left out on purpose: they get the
  * "this fills your view" warning first. Travel One and My Feeds open as panels.
  */
-const PHONE_APPS: { name: string; words: string; url: string }[] = [
+// pip: video apps that can keep playing in a small floating window over Yo Banana (Picture in Picture).
+const PHONE_APPS: { name: string; words: string; url: string; pip?: boolean }[] = [
   { name: 'Spotify', words: 'spotify|spot if i|spotty fly', url: 'spotify:' },
-  { name: 'YouTube', words: 'youtube|you tube', url: 'youtube://' },
-  { name: 'Netflix', words: 'netflix', url: 'nflx://' },
+  { name: 'YouTube', words: 'youtube|you tube', url: 'youtube://', pip: true },
+  { name: 'Netflix', words: 'netflix', url: 'nflx://', pip: true },
   { name: 'WhatsApp', words: 'whatsapp|whats app', url: 'whatsapp://' },
   { name: 'Gmail', words: 'gmail|g mail', url: 'googlegmail://' },
   { name: 'Google Maps', words: 'google maps', url: 'comgooglemaps://' },
@@ -335,7 +336,7 @@ function openAppCommand(raw: string, lang: Lang, t: Strings): Action | null {
     for (const app of PHONE_APPS) {
       // "open Spotify", "open the Spotify app", or just "Spotify app".
       const re = new RegExp(`\\b(?:${OPEN_VERB[l]}\\s+(?:(?:the|o|a|el|la|l|le)\\s+)?(?:${app.words})|(?:${app.words})\\s+app)\\b`);
-      if (re.test(said)) return { id: 'openApp', url: app.url, doing: t.doOpenApp(app.name) };
+      if (re.test(said)) return { id: 'openApp', url: app.url, doing: t.doOpenApp(app.name), ...(app.pip ? { pip: app.name } : {}) };
     }
   }
   return null;
