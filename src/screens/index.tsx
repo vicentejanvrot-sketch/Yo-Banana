@@ -6,11 +6,22 @@ import { HText, Panel, SayHint, DifferentTag } from '../components/Primitives';
 import { Icon } from '../components/Icon';
 import { ClockWeather, CompassStrip, MapBlock, MicStatus, AppDock, NowPlaying, MessageBanner, CallBanner, SafetyNote } from '../components/Widgets';
 import { PhotosPanel } from '../components/PhotosPanel';
+import { YouTubeBox, YouTubeIdle } from '../youtube/YouTubeView';
+import { useYouTube } from '../youtube/YouTube';
 import { TravelPanel, FeedsPanel, MailReadPanel, MailPanel, BrowserPanel, AskAIPanel, VideoCorner, PanelPill } from '../components/Panels';
 
 // The always-on glance layer shared by every screen.
 const base = { topLeft: <ClockWeather />, topCenter: <CompassStrip />, bottomLeft: <MapBlock /> };
 const baseSmall = { topLeft: <ClockWeather compact />, topCenter: <CompassStrip width={500} />, bottomLeft: <MapBlock /> };
+
+/** YouTube in the corner, or big in the middle after "bigger". */
+function YouTubeScreen() {
+  const yt = useYouTube();
+  const st = yt?.state;
+  if (!st || st.mode === 'idle') return <HudFrame {...baseSmall} topRight={<YouTubeIdle />} />;
+  if (st.big) return <HudFrame {...baseSmall} overlay={<View style={{ position: 'absolute', right: 50, top: 130 }}><YouTubeBox /></View>} />;
+  return <HudFrame {...baseSmall} topRight={<YouTubeBox />} />;
+}
 
 export type ScreenDef = { id: string; title: string; sub: string; mode: 'Walking' | 'Stopped'; panel?: boolean; render: () => React.ReactElement };
 
@@ -33,10 +44,8 @@ export const SCREENS: ScreenDef[] = [
   { id: '04-music', title: 'Music while walking', sub: 'Music plays in the background. Spotify never opens, so your view stays clear.', mode: 'Walking',
     render: () => <HudFrame {...base} topRight={<MicStatus />} bottomRight={<NowPlaying />} /> },
 
-  { id: '05-youtube-corner', title: 'YouTube in the corner', sub: 'Video stays small while walking. “Listen only” hands off to YouTube Premium.', mode: 'Walking',
-    render: () => <HudFrame {...baseSmall}
-      topRight={<View><VideoCorner /><DifferentTag text="YOUTUBE'S PLAYER BUTTONS" style={{ top: -16, left: 20 }} /></View>}
-      bottomRight={<SafetyNote title="Walking detected" text="Video stays small. Stop walking to make it bigger." />} /> },
+  { id: '05-youtube-corner', title: 'YouTube', sub: 'YouTube plays in a box inside Yo Banana, so the glasses view never gets taken over.', mode: 'Walking',
+    render: () => <YouTubeScreen /> },
 
   { id: '06-travel-one', panel: true, title: 'Travel One panel', sub: 'Your trip as a side panel, drawn by Yo Banana from your Travel One account.', mode: 'Walking',
     render: () => <HudFrame {...baseSmall} right={<TravelPanel />} /> },

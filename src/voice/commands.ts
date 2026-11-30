@@ -9,7 +9,10 @@
 import type { Lang, Strings } from '../i18n';
 
 /** What to do: show a screen, and/or change the wake phrase ("setWake"). */
-export type Action = { screen?: string; doing: string; setWake?: string; id?: CommandId; url?: string; index?: number; question?: string; comms?: Comms };
+export type Action = { screen?: string; doing: string; setWake?: string; id?: CommandId; url?: string; index?: number; question?: string; comms?: Comms; query?: string };
+
+/** What is on screen right now, so short words like "pause" or "next" go to the right place. */
+export type Context = { youtube?: boolean };
 
 /** How to reach someone: a phone call, FaceTime, Apple Messages (SMS/iMessage) or WhatsApp. */
 export type Via = 'phone' | 'facetime' | 'sms' | 'whatsapp';
@@ -24,7 +27,8 @@ export type Comms = { kind: 'call' | 'text'; via: Via; who: string; body?: strin
 export type CommandId =
   | 'clear' | 'refreshFeeds' | 'feeds' | 'travel' | 'social' | 'video'
   | 'music' | 'mail' | 'messages' | 'ask' | 'apps' | 'settings' | 'photosApp' | 'photos' | 'openApp' | 'feedPlay' | 'feedNext' | 'feedPrev' | 'feedClose'
-  | 'feedSeen' | 'feedLike' | 'feedLater' | 'feedUnmark' | 'feedMore' | 'feedLess' | 'call' | 'text';
+  | 'feedSeen' | 'feedLike' | 'feedLater' | 'feedUnmark' | 'feedMore' | 'feedLess' | 'call' | 'text'
+  | 'ytPlay' | 'ytPause' | 'ytResume' | 'ytNext' | 'ytPrev' | 'ytClose' | 'ytBigger' | 'ytSmaller';
 
 export type Aliases = Record<string, string[]>;
 
@@ -182,10 +186,10 @@ const RULES: Rule[] = [
     pt: 'instagram|facebook|tik ?tok|linkedin|twitter|threads',
   } },
   { id: 'video', screen: '05-youtube-corner', doing: 'doVideo', words: {
-    en: 'youtube|video|videos|watch',
-    fr: 'youtube|videos?|regarde[rz]?',
-    es: 'youtube|videos?|mira[r]?|ver',
-    pt: 'youtube|videos?|assisti[r]?|ver',
+    en: 'you ?tube|video|videos|watch',
+    fr: 'you ?tube|videos?|regarde[rz]?',
+    es: 'you ?tube|videos?|mira[r]?|ver',
+    pt: 'you ?tube|videos?|assisti[r]?|ver',
   } },
   { id: 'music', screen: '04-music', doing: 'doMusic', words: {
     en: 'music|spotify|playlist|song|songs|play|pause|skip|next song',
@@ -310,7 +314,8 @@ function wakeCommand(raw: string, lang: Lang, t: Strings): Action | null {
  */
 const PHONE_APPS: { name: string; words: string; url: string }[] = [
   { name: 'Spotify', words: 'spotify|spot if i|spotty fly', url: 'spotify:' },
-  { name: 'YouTube', words: 'youtube|you tube', url: 'youtube://' },
+  // Only "the YouTube app" leaves Yo Banana: "open YouTube" plays inside it (see youtubeCommand).
+  { name: 'YouTube', words: 'you ?tube(?=\\s+app)', url: 'youtube://' },
   { name: 'Netflix', words: 'netflix', url: 'nflx://' },
   { name: 'WhatsApp', words: 'whatsapp|whats app', url: 'whatsapp://' },
   { name: 'Gmail', words: 'gmail|g mail', url: 'googlegmail://' },
@@ -484,12 +489,126 @@ export function commsCommand(raw: string, lang: Lang, t: Strings): Action | null
   return null;
 }
 
+
+// ---- YouTube inside Yo Banana ----------------------------------------------
+const YT = 'you\\s*tube';
+// "play lofi music on YouTube", "joue Daft Punk sur YouTube", "pon salsa en YouTube", "toca samba no YouTube".
+const YT_VERB_ON: Record<Lang, string> = {
+  en: '(?:please\\s+)?(?:play|watch|put\\s+on|show\\s+me|find(?:\\s+me)?|search(?:\\s+for)?|look\\s+up|open)',
+  fr: '(?:joue[rz]?|mets|met|lance[rz]?|regarde[rz]?|cherche[rz]?|montre[rz]?(?:\\s+moi)?|trouve[rz]?(?:\\s+moi)?)',
+  es: '(?:pon(?:me)?|reproduce|busca(?:r|me)?|mira[r]?|ver|muestra(?:me)?|encuentra(?:me)?)',
+  pt: '(?:toca[r]?|toque|coloca[r]?|bota[r]?|busca[r]?|pesquisa[r]?|procura[r]?|assisti[r]?|ver|mostra[r]?|me\\s+mostra)',
+};
+const YT_ON: Record<Lang, string> = { en: '(?:on|in|from)', fr: '(?:sur|dans)', es: '(?:en|de)', pt: '(?:no|do|pelo|na)' };
+// "YouTube cat videos", "search YouTube for …", "open YouTube and play …".
+const YT_LEAD: Record<Lang, string> = {
+  en: '(?:(?:open|search|on)\\s+)?' + YT + '(?:\\s+and)?(?:\\s+search)?(?:\\s+for)?(?:\\s+play)?',
+  fr: '(?:(?:ouvre[rz]?|cherche[rz]?\\s+sur|sur)\\s+)?' + YT + '(?:\\s+et)?(?:\\s+(?:cherche|joue|mets))?',
+  es: '(?:(?:abre|busca\\s+en|en)\\s+)?' + YT + '(?:\\s+y)?(?:\\s+(?:busca|pon|reproduce))?',
+  pt: '(?:(?:abre|abra|pesquisa\\s+no|busca\\s+no|no)\\s+)?' + YT + '(?:\\s+e)?(?:\\s+(?:pesquisa|busca|toca|coloca))?',
+};
+// Words left over that are not a real search ("YouTube please", "open YouTube now").
+const YT_EMPTY = /^(?:please|now|home|app|the app|stp|s il te plait|por favor|agora|ahora|maintenant|video|videos)?$/;
+
+/**
+ * "play <something> on YouTube" → search YouTube and play the first video inside Yo Banana.
+ * Returns null when YouTube isn't named with something to look for (a bare "YouTube" opens YouTube's home page).
+ */
+export function youtubeCommand(raw: string, lang: Lang, t: Strings): Action | null {
+  const n = norm(raw);
+  const end = raw.trimEnd().length;
+  for (const l of lang === 'en' ? ['en'] as Lang[] : [lang, 'en'] as Lang[]) {
+    let from = -1, to = -1;
+    const on = new RegExp(`^\\s*${YT_VERB_ON[l]}\\s+(.+?)\\s+${YT_ON[l]}\\s+(?:the\\s+|o\\s+|le\\s+)?${YT}(?:\\s+music)?(?:\\s+(?:please|por favor|stp))?\\s*$`).exec(n);
+    if (on) {
+      // The search words come right after the verb ("play ⟨lofi music⟩ on YouTube"); norm() keeps positions.
+      from = new RegExp(`^\\s*${YT_VERB_ON[l]}\\s+`).exec(n)![0].length;
+      to = from + on[1].length;
+    } else {
+      const lead = new RegExp(`^\\s*${YT_LEAD[l]}\\b`).exec(n);
+      if (lead) { from = lead[0].length; to = end; }
+    }
+    if (from < 0) continue;
+    const query = cut(raw, from, to);
+    if (YT_EMPTY.test(tidy(query))) return null;
+    if (/^app\b/.test(tidy(query))) return null; // "YouTube app": the phone's own app
+    return { id: 'ytPlay', screen: '05-youtube-corner', query, doing: t.doYtSearch(query) };
+  }
+  return null;
+}
+
+// Short words that control the YouTube video while it is on screen.
+const YT_CONTROLS: { id: CommandId; doing: keyof Strings; words: Record<Lang, string> }[] = [
+  { id: 'ytPause', doing: 'doYtPause', words: {
+    en: 'pause(?: it| the video| video)?|hold on|wait',
+    fr: 'pause|mets? (?:en )?pause',
+    es: 'pausa(?:r|lo)?|pon pausa',
+    pt: 'pausa[r]?|pausa o video',
+  } },
+  { id: 'ytResume', doing: 'doYtResume', words: {
+    en: '(?:play|resume|continue|unpause|keep (?:playing|going))(?: it| the video| video)?|go on',
+    fr: 'reprends|reprendre|continue[rz]?|joue[rz]?|lecture',
+    es: 'continua[r]?|reanuda[r]?|sigue|reproduce|play',
+    pt: 'continua[r]?|retoma[r]?|toca|play|volta a tocar',
+  } },
+  { id: 'ytNext', doing: 'doYtNext', words: {
+    en: 'next(?: one| video)?|skip(?: it| this| video)?|another one|something else',
+    fr: '(?:video )?suivante?|autre video|passe[rz]?',
+    es: '(?:el )?siguiente(?: video)?|otro video|salta[r]?',
+    pt: '(?:o )?proximo(?: video)?|outro video|pula[r]?',
+  } },
+  { id: 'ytPrev', doing: 'doYtPrev', words: {
+    en: 'previous(?: one| video)?|go back|last one|back',
+    fr: '(?:video )?precedente?|retour',
+    es: '(?:el )?anterior(?: video)?|atras',
+    pt: '(?:o )?anterior(?: video)?|volta[r]?',
+  } },
+  { id: 'ytBigger', doing: 'doYtBigger', words: {
+    en: '(?:make it |go )?(?:bigger|larger|big|full ?screen|full size)|(?:maximi[sz]e|enlarge|zoom in)(?: it| the video)?',
+    fr: '(?:en )?plus grand|agrandi[rst]?(?: la video)?|plein ecran|en grand',
+    es: '(?:mas )?grande|agranda(?:r|lo)?|pantalla completa',
+    pt: 'maior|aumenta[r]?|tela cheia|grande',
+  } },
+  { id: 'ytSmaller', doing: 'doYtSmaller', words: {
+    en: '(?:make it |go )?(?:smaller|small|little)|(?:minimi[sz]e|shrink|zoom out)(?: it| the video)?|(?:to the |in the )?corner',
+    fr: '(?:en )?plus petit|reduis|reduire|dans le coin|en petit',
+    es: '(?:mas )?pequen[oa]|achica(?:r|lo)?|reduce|en la esquina',
+    pt: 'menor|diminui[r]?|pequeno|no canto',
+  } },
+  { id: 'ytClose', doing: 'doYtClose', words: {
+    en: '(?:close|stop|exit|quit|hide)(?: it| the video| video| you ?tube)?',
+    fr: '(?:ferme[rz]?|arrete[rz]?|stop|quitte[rz]?|cache[rz]?)(?: la video| you ?tube)?',
+    es: '(?:cierra(?:lo)?|para(?:lo)?|detener|deten|stop|sal|oculta)(?: el video| you ?tube)?',
+    pt: '(?:fecha[r]?|para[r]?|stop|sai[r]?|esconde[r]?)(?: o video| o you ?tube)?',
+  } },
+];
+
+/** "pause", "next", "bigger", "close": only while YouTube is on screen. */
+function youtubeControl(raw: string, lang: Lang, t: Strings): Action | null {
+  const said = tidy(raw).replace(/^(?:please|por favor|stp)\s+|\s+(?:please|por favor|stp)$/g, '');
+  if (!said || said.split(' ').length > 5) return null;
+  for (const l of lang === 'en' ? ['en'] as Lang[] : [lang, 'en'] as Lang[]) {
+    for (const c of YT_CONTROLS) {
+      if (new RegExp(`^(?:${c.words[l]})$`).test(said)) return { id: c.id, screen: '05-youtube-corner', doing: t[c.doing] as string };
+    }
+  }
+  return null;
+}
+
 const words = (raw: string) => tidy(raw).split(' ').filter(Boolean).length;
 
 /** Maps a command (the words after the wake phrase) to an action, or null if not understood. */
-export function parseCommand(raw: string, lang: Lang, t: Strings, aliases: Aliases = {}): Action | null {
+export function parseCommand(raw: string, lang: Lang, t: Strings, aliases: Aliases = {}, ctx: Context = {}): Action | null {
+  // While a YouTube video is on screen, "pause", "next" or "close" control it.
+  if (ctx.youtube) {
+    const ctl = youtubeControl(raw, lang, t);
+    if (ctl) return ctl;
+  }
   const lead = askLead(raw, lang);
   if (lead !== null) return { id: 'ask', screen: '09-ask-ai', doing: t.doAsk, question: lead || undefined };
+  // "play lofi music on YouTube": plays inside Yo Banana.
+  const yt = youtubeCommand(raw, lang, t);
+  if (yt) return yt;
   // "call Mom" / "text Paul saying …": before the question check, so "text Ana what time is dinner" is a text.
   const comms = commsCommand(raw, lang, t);
   if (comms) return comms;
