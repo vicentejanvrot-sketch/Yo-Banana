@@ -1,6 +1,6 @@
 import React from 'react';
 import { AppState, Platform } from 'react-native';
-import { findWake, parseCommand, contextWords, soundsLikeQuestion, Action } from './commands';
+import { findWake, parseCommand, contextWords, soundsLikeQuestion, Action, Context } from './commands';
 import { useSettings } from '../settings/Settings';
 import { speechLocale } from '../i18n';
 
@@ -32,10 +32,13 @@ const SETTLE_MS = 1100; // pause after you stop talking before acting
 const QUESTION_SETTLE_MS = 2200; // a question gets a longer pause, so you can think mid-sentence
 
 /** onAction may return (a promise of) a newer line to show, e.g. "Calling Mom: tap Call" once the contact is found. */
-export function VoiceProvider({ onAction, paused = false, children }: { onAction: (a: Action) => void | string | Promise<string | void>; paused?: boolean; children: React.ReactNode }) {
+/** context says what is on screen, so "pause" or "next" reach the YouTube video when it's showing. */
+export function VoiceProvider({ onAction, paused = false, context, children }: { onAction: (a: Action) => void | string | Promise<string | void>; paused?: boolean; context?: () => Context; children: React.ReactNode }) {
   const [state, setState] = React.useState<VoiceState>({ status: SR ? 'starting' : 'unavailable' });
   const onActionRef = React.useRef(onAction);
   onActionRef.current = onAction;
+  const contextRef = React.useRef(context);
+  contextRef.current = context;
   // Latest settings and pause flag, read by the long-lived listener below.
   const { settings, t, loaded, update } = useSettings();
   const updateRef = React.useRef(update);
@@ -101,7 +104,7 @@ export function VoiceProvider({ onAction, paused = false, children }: { onAction
       const said = transcript.slice(cmdStart).trim();
       if (!said) return; // still waiting for a command
       const { settings: s, t: tr } = cfg.current;
-      const action = parseCommand(said, s.lang, tr, s.aliases);
+      const action = parseCommand(said, s.lang, tr, s.aliases, contextRef.current?.() ?? {});
       const doing = action ? action.doing : tr.notUnderstood;
       set({ last: { said, doing, at: Date.now() } });
       if (action?.setWake) {

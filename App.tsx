@@ -15,6 +15,7 @@ import { SettingsScreen } from './src/settings/SettingsScreen';
 import { AccountsProvider, useAccounts } from './src/accounts/Accounts';
 import { AskProvider, useAsk } from './src/ask/Ask';
 import { reach } from './src/voice/reach';
+import { YouTubeProvider, useYouTube } from './src/youtube/YouTube';
 import type { Action } from './src/voice/commands';
 
 /**
@@ -60,7 +61,9 @@ export default function App() {
     <SettingsProvider>
       <AccountsProvider>
         <AskProvider>
-          <Hud />
+          <YouTubeProvider>
+            <Hud />
+          </YouTubeProvider>
         </AskProvider>
       </AccountsProvider>
     </SettingsProvider>
@@ -95,7 +98,32 @@ function Hud() {
   // Tip shown before a video app opens: how to keep it floating over Yo Banana (Picture in Picture).
   const [pipTip, setPipTip] = useState<string | undefined>();
   const pipTimer = React.useRef<any>(null);
-  const onAction = (a: Action) => {
+  const yt = useYouTube();
+  const YT_SCREEN = '05-youtube-corner';
+  const indexRef = React.useRef(index);
+  indexRef.current = index;
+  const voiceContext = React.useCallback(() => ({ youtube: SCREENS[indexRef.current]?.id === YT_SCREEN && yt?.state.mode !== 'idle' }), [yt]);
+  const onAction = (a: Action): void | string | Promise<string | void> => {
+    // YouTube plays inside Yo Banana, in a box on the HUD (never the YouTube app).
+    if (a.id === 'ytPlay' && a.query && yt) {
+      goTo(YT_SCREEN);
+      const q = a.query;
+      return yt.play(q).then(title => (title ? t.doYtPlaying(title) : t.ytNotFound(q)));
+    }
+    if (yt && a.id?.startsWith('yt')) {
+      if (a.id === 'ytPause') yt.pause();
+      if (a.id === 'ytResume') yt.resume();
+      if (a.id === 'ytBigger') yt.setBig(true);
+      if (a.id === 'ytSmaller') yt.setBig(false);
+      if (a.id === 'ytClose') { yt.close(); goTo('01-home'); return; }
+      if (a.id === 'ytNext' || a.id === 'ytPrev') {
+        const title = yt.move(a.id === 'ytNext' ? 1 : -1);
+        return title ? t.doYtPlaying(title) : undefined;
+      }
+      return;
+    }
+    // "YouTube" / "open YouTube": YouTube's home page in the box (or back to what was playing).
+    if (a.id === 'video') yt?.openHome();
     // "call Mom" / "text Paul saying …": opens the phone's call or message screen, filled in; you tap Call or Send.
     if (a.comms) return reach(a.comms, t);
     // Netflix / YouTube: show the floating-window tip for a few seconds, then open the app.
@@ -136,7 +164,7 @@ function Hud() {
 
   return (
     <LiveProvider>
-    <VoiceProvider onAction={onAction} paused={settingsOpen}>
+    <VoiceProvider onAction={onAction} paused={settingsOpen} context={voiceContext}>
     {settingsOpen ? (
       <View style={{ flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
         <StatusBar hidden style="light" />
