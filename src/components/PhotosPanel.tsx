@@ -44,17 +44,17 @@ export function PhotosPanel() {
 
   const size = 176;
   return (
-    <SidePanel color={C.cyan} footer={t.photosHint}>
+    <SidePanel footer={t.photosHint}>
       <Label>{t.photosTitle.toUpperCase()}</Label>
       {state === 'ok' && items.length > 0 ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 10, gap: 10 }}>
           {items.map(it => (
-            <View key={it.id} style={{ width: size, height: size, borderRadius: 12, overflow: 'hidden', borderWidth: 2, borderColor: C.cyan }}>
+            <View key={it.id} style={{ width: size, height: size, overflow: 'hidden' }}>
               <Image source={{ uri: it.uri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
               {it.video ? (
                 <View style={{ position: 'absolute', left: 8, bottom: 6, flexDirection: 'row', alignItems: 'center' }}>
-                  <Icon name="play" color={C.white} size={26} />
-                  <HText style={{ fontSize: 16, marginLeft: 4, fontWeight: '700' }}>
+                  <Icon name="play" color={C.text} size={26} />
+                  <HText mono style={{ fontSize: 16, marginLeft: 4 }}>
                     {Math.floor(it.duration / 60)}:{String(Math.round(it.duration % 60)).padStart(2, '0')}
                   </HText>
                 </View>
@@ -63,7 +63,7 @@ export function PhotosPanel() {
           ))}
         </View>
       ) : (
-        <HText style={{ fontSize: T.body, color: C.cyan, marginTop: 18, lineHeight: 34 }}>
+        <HText style={{ fontSize: T.body, color: C.muted, marginTop: 18, lineHeight: 34 }}>
           {state === 'loading' ? '…' : state === 'denied' ? t.photosAllow : state === 'missing' ? t.photosNextBuild : t.photosEmpty}
         </HText>
       )}

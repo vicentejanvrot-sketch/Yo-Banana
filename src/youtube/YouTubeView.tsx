@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Pressable, Platform } from 'react-native';
 import { C, T } from '../theme';
-import { HText, Panel, SayHint } from '../components/Primitives';
+import { HText, Panel, SayHint, Label } from '../components/Primitives';
 import { Icon } from '../components/Icon';
 import { useSettings } from '../settings/Settings';
 import { useYouTube } from './YouTube';
@@ -61,7 +61,7 @@ export function YouTubeBox() {
   return (
     // Claims the touch, so tapping the video doesn't also flip to the next screen.
     <View onStartShouldSetResponder={() => true} style={{ width: w + 6 }}>
-      <View style={{ width: w + 6, height: h + 6, borderWidth: 3, borderColor: C.red, borderRadius: 16, overflow: 'hidden', backgroundColor: '#000' }}>
+      <View style={{ width: w + 6, height: h + 6, borderWidth: 1.5, borderColor: C.rule, overflow: 'hidden', backgroundColor: '#000' }}>
         {WebView && source ? (
           <WebView
             ref={ref}
@@ -91,12 +91,12 @@ export function YouTubeBox() {
           />
         ) : (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-            <HText style={{ fontSize: 22, color: C.cyan, textAlign: 'center' }}>{t.ytNoViewer}</HText>
+            <HText style={{ fontSize: 22, color: C.muted, textAlign: 'center' }}>{t.ytNoViewer}</HText>
           </View>
         )}
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 }}>
-        <HText numberOfLines={1} style={{ flex: 1, fontSize: 21, color: C.red, fontWeight: '700' }}>{caption ? `YouTube · ${caption}` : 'YouTube'}{where}</HText>
+        <HText numberOfLines={1} style={{ flex: 1, fontSize: 22, fontWeight: '600' }}>{caption ? `YouTube · ${caption}` : 'YouTube'}{where}</HText>
       </View>
       <SayHint style={{ marginTop: 6, fontSize: 19 }}>{t.ytHint}</SayHint>
     </View>
@@ -108,14 +108,12 @@ export function YouTubeIdle() {
   const yt = useYouTube();
   const { t } = useSettings();
   return (
-    <Panel color={C.red} style={{ width: 640, alignItems: 'flex-start' }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Icon name="play" color={C.red} size={44} />
-        <HText style={{ fontSize: 30, fontWeight: '800', color: C.red, marginLeft: 14 }}>{t.ytIdleTitle}</HText>
-      </View>
+    <Panel style={{ width: 640, alignItems: 'flex-start' }}>
+      <Label>YouTube</Label>
+      <HText style={{ fontSize: 32, fontWeight: '600', marginTop: 6 }}>{t.ytIdleTitle}</HText>
       <SayHint style={{ marginTop: 14, fontSize: 24 }}>{t.ytIdleHint}</SayHint>
-      <Pressable onPress={() => yt?.openHome()} hitSlop={8} style={{ marginTop: 18, paddingVertical: 10, paddingHorizontal: 22, borderRadius: 22, borderWidth: 2.5, borderColor: C.red }}>
-        <HText style={{ fontSize: T.small, color: C.red, fontWeight: '700' }}>{t.ytOpenButton}</HText>
+      <Pressable onPress={() => yt?.openHome()} hitSlop={8} style={{ marginTop: 18, paddingVertical: 10, paddingHorizontal: 22, borderRadius: 3, borderWidth: 1.5, borderColor: C.rule }}>
+        <HText mono style={{ fontSize: T.tiny, letterSpacing: 1 }}>{t.ytOpenButton.toUpperCase()}</HText>
       </Pressable>
     </Panel>
   );

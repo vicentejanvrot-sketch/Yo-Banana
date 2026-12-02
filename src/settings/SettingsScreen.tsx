@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Pressable, TextInput, ScrollView, Keyboard, useWindowDimensions } from 'react-native';
 import { useAccounts, AppId } from '../accounts/Accounts';
-import { C, T, font } from '../theme';
+import { C, T, font, family } from '../theme';
 import { HText, Panel, Label, SayHint } from '../components/Primitives';
 import { LANGS, speechLocale } from '../i18n';
 import { useSettings, DEFAULT_WAKE } from './Settings';
@@ -16,13 +16,15 @@ import { TRAINING, findWake, parseCommand, tidy, tidyPhrase, aliasCore, CommandI
 let SR: any = null;
 try { SR = require('expo-speech-recognition'); } catch { SR = null; }
 
-function Button({ label, onPress, color = C.cyan, selected = false, style }: { label: string; onPress: () => void; color?: string; selected?: boolean; style?: any }) {
+/** Square-cornered button. Selected = filled with the accent; `color` only for the rare red "remove" kind. */
+function Button({ label, onPress, color = C.text, selected = false, primary = false, style }: { label: string; onPress: () => void; color?: string; selected?: boolean; primary?: boolean; style?: any }) {
+  const fill = selected || primary;
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [{
-      borderWidth: 2.5, borderColor: color, borderRadius: 18, paddingVertical: 16, paddingHorizontal: 26,
-      backgroundColor: selected ? color : pressed ? 'rgba(92,225,255,0.15)' : 'transparent',
+      borderWidth: 1.5, borderColor: fill ? C.accent : color === C.text ? C.rule : color, borderRadius: 4, paddingVertical: 14, paddingHorizontal: 24,
+      backgroundColor: fill ? C.accent : pressed ? 'rgba(242,238,227,0.12)' : 'transparent',
     }, style]}>
-      <HText style={{ fontSize: T.h2, fontWeight: '700', color: selected ? C.bg : color }}>{label}</HText>
+      <HText style={{ fontSize: 26, fontWeight: fill ? '600' : '500', color: fill ? C.bg : color }}>{label}</HText>
     </Pressable>
   );
 }
@@ -48,8 +50,8 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg, padding: 70, transform: [{ translateY: -lift }] }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <HText style={{ fontSize: 56, fontWeight: '800', color: C.yellow }}>{t.settings}</HText>
-        <Button label={t.done} onPress={close} color={C.green} />
+        <HText style={{ fontSize: 56, fontWeight: '600' }}>{t.settings}</HText>
+        <Button label={t.done} onPress={close} primary />
       </View>
       <ScrollView style={{ marginTop: 30 }} contentContainerStyle={{ flexDirection: 'row' }}>
         <View style={{ flex: 1, marginRight: 40 }}>
@@ -62,7 +64,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
               ))}
             </View>
           </Panel>
-          <Panel style={{ marginTop: 30 }}>
+          <Panel style={{ marginTop: 40 }}>
             <Label>{t.wakePhrase.toUpperCase()}</Label>
             <TextInput
               value={wakeDraft}
@@ -72,9 +74,9 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
               autoCorrect={false}
               maxLength={40}
               returnKeyType="done"
-              style={{ ...font, color: C.white, fontSize: 44, fontWeight: '700', borderBottomWidth: 2.5, borderColor: C.cyan, paddingVertical: 10, marginTop: 12 }}
+              style={{ ...family('600'), color: C.text, fontSize: 44, borderBottomWidth: 1.5, borderColor: C.rule, paddingVertical: 10, marginTop: 12 }}
             />
-            <HText style={{ marginTop: 14, fontSize: T.body }}>{t.wakeHelp}</HText>
+            <HText style={{ marginTop: 14, fontSize: T.body, color: C.muted }}>{t.wakeHelp}</HText>
             {settings.wake !== DEFAULT_WAKE && (
               <Button label={t.useDefault} onPress={() => update({ wake: DEFAULT_WAKE, aliases: { ...settings.aliases, wake: [] } })}
                 style={{ marginTop: 18, alignSelf: 'flex-start' }} />
@@ -82,18 +84,18 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
           </Panel>
         </View>
         <View style={{ flex: 1 }}>
-          <Panel color={C.purple}>
-            <Label color={C.purple}>{t.teachTitle.toUpperCase()}</Label>
+          <Panel>
+            <Label>{t.teachTitle.toUpperCase()}</Label>
             <HText style={{ marginTop: 14, fontSize: T.body, lineHeight: 34 }}>{t.teachHelp}</HText>
-            <HText style={{ marginTop: 14, fontSize: T.body, color: C.green }}>{t.trainedCount(learnedCount)}</HText>
-            <Button label={t.teach} onPress={() => { saveWake(); setTraining(true); }} color={C.purple} style={{ marginTop: 22, alignSelf: 'flex-start' }} />
+            <HText mono style={{ marginTop: 14, fontSize: T.tiny, color: C.accent, letterSpacing: 1 }}>{t.trainedCount(learnedCount).toUpperCase()}</HText>
+            <Button label={t.teach} onPress={() => { saveWake(); setTraining(true); }} style={{ marginTop: 22, alignSelf: 'flex-start' }} />
             {learnedCount > 0 && (
-              <Button label={t.resetTraining} onPress={() => update({ aliases: {} })} color={C.red} style={{ marginTop: 18, alignSelf: 'flex-start' }} />
+              <Button label={t.resetTraining} onPress={() => update({ aliases: {} })} color={C.alert} style={{ marginTop: 18, alignSelf: 'flex-start' }} />
             )}
           </Panel>
           <AccountsPanel />
           <SayHint style={{ marginTop: 26, fontSize: T.body }}>{t.openSettingsHint}</SayHint>
-          <HText style={{ marginTop: 14, fontSize: T.tiny, color: C.dimLine }}>{versionLabel()}</HText>
+          <HText mono style={{ marginTop: 14, fontSize: 16, color: C.muted }}>{versionLabel()}</HText>
         </View>
       </ScrollView>
     </View>
@@ -161,29 +163,29 @@ function AccountsPanel() {
     if (!Object.keys(next).length) setPw('');
   };
 
-  const input = { ...font, color: C.white, fontSize: 30, borderBottomWidth: 2, borderColor: C.cyan, paddingVertical: 8, marginTop: 6 };
+  const input = { ...font, color: C.text, fontSize: 30, borderBottomWidth: 1.5, borderColor: C.rule, paddingVertical: 8, marginTop: 6 };
   return (
-    <Panel color={C.yellow} style={{ marginTop: 30 }}>
-      <Label color={C.yellow}>{t.accounts.toUpperCase()}</Label>
+    <Panel style={{ marginTop: 40 }}>
+      <Label>{t.accounts.toUpperCase()}</Label>
       {apps.map(a => (
         <View key={a.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 }}>
           <View style={{ flex: 1 }}>
-            <HText style={{ fontSize: T.body, fontWeight: '700' }}>{a.name}</HText>
-            <HText style={{ fontSize: T.small, color: acc.email[a.id] ? C.green : err[a.id] ? C.red : C.cyan }}>
+            <HText style={{ fontSize: T.body, fontWeight: '600' }}>{a.name}</HText>
+            <HText style={{ fontSize: T.small, color: acc.email[a.id] ? C.accent : err[a.id] ? C.alert : C.muted }}>
               {acc.email[a.id] ? t.connectedAs(acc.email[a.id]!) : err[a.id] || t.notConnected}
             </HText>
           </View>
-          {acc.email[a.id] ? <Button label={t.disconnect} onPress={() => acc.signOut(a.id)} color={C.red} /> : null}
+          {acc.email[a.id] ? <Button label={t.disconnect} onPress={() => acc.signOut(a.id)} color={C.alert} /> : null}
         </View>
       ))}
       {missing.length ? (
         <>
-          <HText style={{ marginTop: 16, fontSize: T.small, lineHeight: 30 }}>{t.accountsHelp}</HText>
-          <TextInput value={mail} onChangeText={setMail} placeholder={t.email} placeholderTextColor="rgba(92,225,255,0.5)"
+          <HText style={{ marginTop: 16, fontSize: T.small, lineHeight: 30, color: C.muted }}>{t.accountsHelp}</HText>
+          <TextInput value={mail} onChangeText={setMail} placeholder={t.email} placeholderTextColor="rgba(180,174,159,0.7)"
             autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="username" autoComplete="email" style={input} />
-          <TextInput value={pw} onChangeText={setPw} placeholder={t.password} placeholderTextColor="rgba(92,225,255,0.5)"
+          <TextInput value={pw} onChangeText={setPw} placeholder={t.password} placeholderTextColor="rgba(180,174,159,0.7)"
             secureTextEntry textContentType="password" autoComplete="password" onSubmitEditing={connect} returnKeyType="go" style={input} />
-          <Button label={busy ? t.connecting : t.connect} onPress={connect} color={C.yellow} style={{ marginTop: 18, alignSelf: 'flex-start' }} />
+          <Button label={busy ? t.connecting : t.connect} onPress={connect} primary style={{ marginTop: 18, alignSelf: 'flex-start' }} />
         </>
       ) : null}
     </Panel>
@@ -310,33 +312,33 @@ function Teach({ onDone }: { onDone: () => void }) {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg, padding: 70 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <HText style={{ fontSize: 56, fontWeight: '800', color: C.purple }}>{t.teachTitle}</HText>
-        <Button label={finished ? t.done : t.stop} onPress={stop} color={finished ? C.green : C.red} />
+        <HText style={{ fontSize: 56, fontWeight: '600' }}>{t.teachTitle}</HText>
+        <Button label={finished ? t.done : t.stop} onPress={stop} primary={finished} color={finished ? C.text : C.alert} />
       </View>
       {denied ? (
-        <HText style={{ fontSize: T.h1, marginTop: 80, color: C.yellow }}>{t.micDenied}</HText>
+        <HText style={{ fontSize: T.h1, marginTop: 80, color: C.accent }}>{t.micDenied}</HText>
       ) : finished ? (
-        <HText style={{ fontSize: 48, marginTop: 120, color: C.green, textAlign: 'center' }}>{t.trainDone}</HText>
+        <HText style={{ fontSize: 48, marginTop: 120, color: C.text, textAlign: 'center' }}>{t.trainDone}</HText>
       ) : (
         <Pressable onPress={() => !listening && listen()} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <HText style={{ fontSize: T.h2, color: C.cyan }}>{`${stepIdx + 1}/${steps.length} · ${t.tryOf(tryIdx + 1, step.tries)}`}</HText>
+          <HText mono style={{ fontSize: T.small, color: C.muted, letterSpacing: 2 }}>{`${String(stepIdx + 1).padStart(2, '0')} / ${String(steps.length).padStart(2, '0')} · ${t.tryOf(tryIdx + 1, step.tries).toUpperCase()}`}</HText>
           <HText style={{ fontSize: T.h1, marginTop: 24 }}>{t.sayThis}</HText>
-          <HText style={{ fontSize: 96, fontWeight: '800', color: C.yellow, marginTop: 8, textAlign: 'center' }}>“{step.say}”</HText>
+          <HText style={{ fontSize: 96, fontWeight: '600', color: C.accent, marginTop: 8, textAlign: 'center' }}>“{step.say}”</HText>
           <View style={{ height: 150, marginTop: 30, alignItems: 'center' }}>
             {listening ? (
               <>
-                <HText style={{ fontSize: T.h1, color: C.green }}>{t.speakNow}</HText>
+                <HText style={{ fontSize: T.h1, color: C.text }}>{t.speakNow}</HText>
                 {live ? <HText style={{ fontSize: 40, marginTop: 12 }}>{live}</HText> : null}
               </>
             ) : result?.kind === 'nothing' ? (
-              <HText style={{ fontSize: T.h1, color: C.yellow }}>{t.nothingHeard}</HText>
+              <HText style={{ fontSize: T.h1, color: C.accent }}>{t.nothingHeard}</HText>
             ) : result ? (
               <>
                 <HText style={{ fontSize: 40 }}>{`${t.heard} “${result.heard}”`}</HText>
-                <HText style={{ fontSize: T.h1, marginTop: 12, color: C.green }}>{result.kind === 'learned' ? t.learned : t.alreadyKnown}</HText>
+                <HText style={{ fontSize: T.h1, marginTop: 12, color: C.text }}>{result.kind === 'learned' ? t.learned : t.alreadyKnown}</HText>
               </>
             ) : (
-              <HText style={{ fontSize: T.h1, color: C.cyan }}>{t.tapToSpeak}</HText>
+              <HText style={{ fontSize: T.h1, color: C.muted }}>{t.tapToSpeak}</HText>
             )}
           </View>
           <Button label={t.skip} onPress={() => { try { SR?.ExpoSpeechRecognitionModule.abort(); } catch {} handled.current = true; setListening(false); next(); }}

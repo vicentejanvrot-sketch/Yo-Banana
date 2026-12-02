@@ -1,8 +1,8 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import Svg, { Line, Path, Text as SvgText, Circle, G, ClipPath, Defs, Rect } from 'react-native-svg';
-import { C, T } from '../theme';
-import { HText, Panel, SayHint } from './Primitives';
+import { C, T, family } from '../theme';
+import { HText, Panel, SayHint, Label } from './Primitives';
 import { Icon } from './Icon';
 import { useLive, toMetres } from '../live/LiveData';
 import { useVoice } from '../voice/Voice';
@@ -32,13 +32,13 @@ export function ClockWeather({ compact = false }: { compact?: boolean }) {
   return (
     <View>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
-        <HText style={{ fontSize: compact ? 76 : T.hero, fontWeight: '300', lineHeight: compact ? 80 : 92 }}>{time}</HText>
-        <HText style={{ fontSize: 32, color: C.cyan, marginLeft: 10, marginBottom: 10 }}>{ampm}</HText>
+        <HText style={{ fontSize: compact ? 80 : T.hero, fontWeight: '300', lineHeight: compact ? 84 : 100, letterSpacing: -1, fontVariant: ['tabular-nums'] }}>{time}</HText>
+        {ampm ? <HText mono style={{ fontSize: 22, color: C.muted, marginLeft: 10, marginBottom: compact ? 14 : 18, letterSpacing: 2 }}>{ampm}</HText> : null}
       </View>
-      <HText style={{ fontSize: T.h2, color: C.cyan, fontWeight: '600', marginTop: 6 }}>{date}</HText>
-      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6 }}>
-        <Icon name={weather?.icon ?? 'cloud'} color={C.yellow} size={40} />
-        <HText style={{ fontSize: T.h2, color: C.yellow, fontWeight: '700', marginLeft: 10 }}>
+      <HText mono style={{ fontSize: T.small, color: C.muted, marginTop: 2, letterSpacing: 2 }}>{date.toUpperCase()}</HText>
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 12 }}>
+        <Icon name={weather?.icon ?? 'cloud'} color={C.text} size={34} />
+        <HText style={{ fontSize: 26, fontWeight: '500', marginLeft: 10 }}>
           {weather ? `${weather.temp}°C · ${t.weather[weather.label] ?? weather.label}` : status === 'denied' ? t.weatherNeedsLocation : t.weatherLoading}
         </HText>
       </View>
@@ -60,14 +60,16 @@ export function CompassStrip({ width = 620 }: { width?: number }) {
     const dd = ((d % 360) + 360) % 360;
     const big = dd % 45 === 0;
     if (Math.abs(d - heading) > 60) continue;
-    ticks.push(<Line key={'t' + d} x1={x} y1={big ? 30 : 38} x2={x} y2={48} stroke={C.cyan} strokeWidth={big ? 3 : 2} opacity={big ? 1 : 0.7} />);
-    if (big && x > 24 && x < width - 24) ticks.push(<SvgText key={'l' + d} x={x} y={22} fill={dd === 0 ? C.yellow : C.cyan} fontSize={22} fontWeight="700" textAnchor="middle">{labels[dd]}</SvgText>);
+    // Fade the ends so the strip reads as a window onto a dial, not a ruler.
+    const fade = 1 - Math.pow(Math.abs(d - heading) / 60, 2) * 0.75;
+    ticks.push(<Line key={'t' + d} x1={x} y1={big ? 30 : dd % 15 === 0 ? 38 : 42} x2={x} y2={48} stroke={C.text} strokeWidth={big ? 2.5 : 1.5} opacity={(big ? 1 : 0.6) * fade} />);
+    if (big && x > 24 && x < width - 24) ticks.push(<SvgText key={'l' + d} x={x} y={22} fill={dd === 0 ? C.accent : C.text} opacity={fade} fontSize={20} fontFamily={family('600', true).fontFamily} fontWeight="600" textAnchor="middle">{labels[dd]}</SvgText>);
   }
   return (
     <Svg width={width} height={84}>
       {ticks}
-      <Path d={`M${width / 2 - 10} 62l10-10 10 10z`} fill={C.yellow} />
-      <SvgText x={width / 2} y={82} fill={C.yellow} fontSize={18} fontWeight="700" textAnchor="middle">{known ? `${heading}° ${point(heading)}` : t.compassLoading}</SvgText>
+      <Line x1={width / 2} y1={26} x2={width / 2} y2={56} stroke={C.accent} strokeWidth={3} />
+      <SvgText x={width / 2} y={80} fill={C.accent} fontSize={18} fontFamily={family('600', true).fontFamily} fontWeight="600" textAnchor="middle">{known ? `${heading}° ${point(heading)}` : t.compassLoading}</SvgText>
     </Svg>
   );
 }
@@ -100,7 +102,7 @@ export function MiniMap({ size = 280, ring = true, metresAcross = 300 }: { size?
     if (pts.length < 2) return null;
     const [w, o] = ROAD_STYLE[st.kind] ?? [3, 0.5];
     const d = pts.map((p, j) => `${j ? 'L' : 'M'}${(c + (p.x - here.x) * k).toFixed(1)} ${(c - (p.y - here.y) * k).toFixed(1)}`).join('');
-    return <Path key={i} d={d} stroke={C.cyan} strokeWidth={w} opacity={o} fill="none" strokeLinecap="round" strokeLinejoin="round" />;
+    return <Path key={i} d={d} stroke={C.text} strokeWidth={w * 0.8} opacity={o * 0.85} fill="none" strokeLinecap="round" strokeLinejoin="round" />;
   });
 
   // North marker sits on the ring and moves as you turn.
@@ -114,13 +116,14 @@ export function MiniMap({ size = 280, ring = true, metresAcross = 300 }: { size?
         <G rotation={-heading} origin={`${c}, ${c}`}>{roads}</G>
       </G>
       {live.streets.length === 0 && (
-        <SvgText x={c} y={c + 60} fill={C.cyan} fontSize={18} textAnchor="middle">
+        <SvgText x={c} y={c + 60} fill={C.muted} fontSize={18} fontFamily={family('500', true).fontFamily} textAnchor="middle">
           {live.status === 'denied' ? t.locationOff : t.mapLoading}
         </SvgText>
       )}
-      <Path d={`M${c} ${c - 18} l-15 30 15-8 15 8z`} fill={C.yellow} />
-      {ring && <Circle cx={c} cy={c} r={c - 4} stroke={C.cyan} strokeWidth={3} fill="none" />}
-      {ring && <SvgText x={nx} y={ny + 7} fill={C.yellow} fontSize={20} fontWeight="800" textAnchor="middle">N</SvgText>}
+      <Path d={`M${c} ${c - 18} l-15 30 15-8 15 8z`} fill={C.accent} />
+      {ring && <Circle cx={c} cy={c} r={c - 4} stroke={C.rule} strokeWidth={1.5} fill="none" />}
+      {ring && <Circle cx={nx} cy={ny} r={15} fill={C.bg} />}
+      {ring && <SvgText x={nx} y={ny + 7} fill={C.accent} fontSize={20} fontFamily={family('600', true).fontFamily} fontWeight="600" textAnchor="middle">N</SvgText>}
     </Svg>
   );
 }
@@ -133,11 +136,11 @@ export function MapBlock() {
   return (
     <View style={{ alignItems: 'center', width: 300 }}>
       <MiniMap />
-      <HText numberOfLines={1} style={{ fontSize: T.small, fontWeight: '600', marginTop: 8 }}>
+      <HText numberOfLines={1} style={{ fontSize: T.small, fontWeight: '500', marginTop: 10 }}>
         {live.street ?? (live.status === 'denied' ? t.turnOnLocation : t.findingStreet)}
-        {facing ? <HText style={{ color: C.yellow, fontSize: T.small }}>{'  '}{facing}</HText> : null}
+        {facing ? <HText style={{ color: C.accent, fontSize: T.small }}>{'  '}{facing}</HText> : null}
       </HText>
-      <HText style={{ fontSize: 12, color: C.cyan, opacity: 0.6, marginTop: 2 }}>© OpenStreetMap contributors</HText>
+      <HText mono style={{ fontSize: 11, color: C.muted, opacity: 0.7, marginTop: 4, letterSpacing: 0.5 }}>© OpenStreetMap contributors</HText>
     </View>
   );
 }
@@ -147,18 +150,19 @@ export function MicStatus() {
   const v = useVoice();
   const { settings, t } = useSettings();
   const look: Record<string, [string, string]> = {
-    starting: [C.cyan, t.voiceStarting],
-    ready: [C.green, t.sayWake(settings.wake)],
-    awake: [C.yellow, t.listening],
-    denied: [C.red, t.micOff],
-    unavailable: [C.cyan, t.voiceUnavailable],
-    off: [C.cyan, t.micOff],
+    starting: [C.muted, t.voiceStarting],
+    ready: [C.text, t.sayWake(settings.wake)],
+    awake: [C.accent, t.listening],
+    denied: [C.alert, t.micOff],
+    unavailable: [C.muted, t.voiceUnavailable],
+    off: [C.muted, t.micOff],
   };
   const [color, label] = look[v.status] ?? look.off;
+  const on = v.status === 'ready' || v.status === 'awake';
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-      <Icon name="mic" color={color} size={34} />
-      <HText style={{ color, fontSize: T.small, fontWeight: '600', marginLeft: 8 }}>{label}</HText>
+      <View style={{ width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: color, backgroundColor: on ? color : 'transparent', marginRight: 12 }} />
+      <HText mono style={{ color, fontSize: T.tiny, letterSpacing: 1.5 }}>{label.toUpperCase()}</HText>
     </View>
   );
 }
@@ -183,18 +187,18 @@ export function VoiceBar() {
   // Not woken up: show what the phone heard, dimmed, so you can see what it understands.
   if (v.raw && Date.now() - v.raw.at < 5000 && v.raw.text.trim()) {
     const words = v.raw.text.trim().split(/\s+/).slice(-12).join(' ');
-    return <HText style={{ color: C.cyan, opacity: 0.75, fontSize: 24 }}>{tr.heardRaw} “{words}”</HText>;
+    return <HText style={{ color: C.muted, fontSize: 24 }}>{tr.heardRaw} “{words}”</HText>;
   }
-  if (v.error) return <HText style={{ color: C.red, opacity: 0.85, fontSize: 20 }}>{v.error}</HText>;
+  if (v.error) return <HText mono style={{ color: C.alert, fontSize: T.tiny }}>{v.error}</HText>;
   return null;
 }
 
 /** Sound bars that pulse while you speak. */
-export function Wave({ n = 16, h = 32, color = C.green }: { n?: number; h?: number; color?: string }) {
+export function Wave({ n = 9, h = 28, color = C.accent }: { n?: number; h?: number; color?: string }) {
   const bars = Array.from({ length: n }, (_, i) => Math.max(4, h * Math.abs(Math.sin(i * 0.9)) * (0.4 + 0.6 * Math.abs(Math.sin(i * 0.37)))));
   return (
-    <Svg width={n * 7} height={h}>
-      {bars.map((bh, i) => <Rect key={i} x={i * 7} y={h / 2 - bh / 2} width={4} height={bh} rx={2} fill={color} />)}
+    <Svg width={n * 6} height={h}>
+      {bars.map((bh, i) => <Rect key={i} x={i * 6} y={h / 2 - bh / 2} width={3} height={bh} fill={color} />)}
     </Svg>
   );
 }
@@ -205,41 +209,47 @@ export function VoiceLine({ said, doing }: { said: string; doing?: string }) {
     <View style={{ alignItems: 'center' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <Wave />
-        <HText style={{ color: C.green, fontSize: 26, marginLeft: 14 }}>“{said}”</HText>
+        <HText style={{ fontSize: 28, fontWeight: '500', marginLeft: 16 }}>{said}</HText>
       </View>
-      {doing ? <HText style={{ color: C.yellow, fontSize: T.small, marginTop: 6 }}>{doing}</HText> : null}
+      {doing ? <HText mono style={{ color: C.muted, fontSize: T.tiny, marginTop: 8, letterSpacing: 1 }}>→ {doing}</HText> : null}
     </View>
   );
 }
 
 export const APPS = [
-  { icon: 'music', label: 'Spotify', color: '#3DF58A' },
-  { icon: 'play', label: 'YouTube', color: C.red },
-  { icon: 'film', label: 'Netflix', color: '#FF5A5A' },
-  { icon: 'mail', label: 'Mail', color: C.cyan },
-  { icon: 'globe', label: 'Browser', color: C.cyan },
-  { icon: 'plane', label: 'Travel One', color: C.yellow },
-  { icon: 'feed', label: 'My Feeds', color: C.yellow },
-  { icon: 'spark', label: 'Ask AI', color: C.purple },
+  { icon: 'music', label: 'Spotify' },
+  { icon: 'play', label: 'YouTube' },
+  { icon: 'film', label: 'Netflix' },
+  { icon: 'mail', label: 'Mail' },
+  { icon: 'globe', label: 'Browser' },
+  { icon: 'plane', label: 'Travel One' },
+  { icon: 'feed', label: 'My Feeds' },
+  { icon: 'spark', label: 'Ask AI' },
 ] as const;
 
-/** App row that slides up after "Yo Banana" and hides itself after a few seconds. */
+/**
+ * App row that slides up after "Yo Banana" and hides itself after a few seconds.
+ * A plain row of names on one hairline, like a car's radio presets: the one
+ * you're on is lit and underlined.
+ */
 export function AppDock({ selected }: { selected?: string }) {
-  const n = APPS.length;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center' }}>
-      {APPS.map((a, i) => {
-        const off = Math.abs(i - (n - 1) / 2);
-        const sel = a.label === selected;
-        return (
-          <View key={a.label} style={{ width: 150, marginHorizontal: 12, alignItems: 'center', marginBottom: 20 - off * off * 2.2, transform: [{ scale: sel ? 1.18 : 1 }] }}>
-            <View style={{ width: 118, height: 118, borderRadius: 30, borderWidth: sel ? 4 : 2.5, borderColor: sel ? C.yellow : a.color, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name={a.icon as any} color={a.color} size={64} />
+    <View style={{ alignItems: 'center' }}>
+      <View style={{ flexDirection: 'row', borderTopWidth: 1.5, borderTopColor: C.line }}>
+        {APPS.map((a, i) => {
+          const sel = a.label === selected;
+          const color = sel ? C.accent : C.text;
+          return (
+            <View key={a.label} style={{ width: 186, paddingTop: 18, paddingBottom: 16, paddingHorizontal: 16, borderTopWidth: 4, borderTopColor: sel ? C.accent : 'transparent', marginTop: -2.5 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <HText mono style={{ fontSize: T.tiny, color: sel ? C.accent : C.muted, marginRight: 14 }}>{String(i + 1).padStart(2, '0')}</HText>
+                <Icon name={a.icon as any} color={color} size={40} />
+              </View>
+              <HText numberOfLines={1} style={{ fontSize: 26, fontWeight: sel ? '600' : '500', marginTop: 14, color }}>{a.label}</HText>
             </View>
-            <HText style={{ fontSize: 22, fontWeight: '600', marginTop: 10, color: sel ? C.yellow : C.white }}>{a.label}</HText>
-          </View>
-        );
-      })}
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -247,35 +257,28 @@ export function AppDock({ selected }: { selected?: string }) {
 /** Now playing card for background audio. */
 export function NowPlaying({ source = 'SPOTIFY', title = 'Walking Playlist', sub = 'Track 3 · Sunset Drive', paused = false, progress = 0.42 }) {
   return (
-    <Panel color={C.green} style={{ width: 520 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Icon name="music" color={C.green} size={48} />
-        <View style={{ marginLeft: 16, flex: 1 }}>
-          <HText style={{ fontSize: T.tiny, color: C.cyan, fontWeight: '700', letterSpacing: 1 }}>{paused ? 'PAUSED' : 'PLAYING'} · {source}</HText>
-          <HText style={{ fontSize: 26, fontWeight: '700' }}>{title}</HText>
-          <HText style={{ fontSize: T.small, color: C.cyan }}>{sub}</HText>
-        </View>
+    <Panel style={{ width: 520 }}>
+      <Label>{`${paused ? 'Paused' : 'Playing'} · ${source}`}</Label>
+      <HText style={{ fontSize: 30, fontWeight: '600', marginTop: 8 }}>{title}</HText>
+      <HText style={{ fontSize: T.small, color: C.muted }}>{sub}</HText>
+      <View style={{ height: 2, backgroundColor: C.line, marginTop: 16 }}>
+        <View style={{ width: `${progress * 100}%`, height: 2, backgroundColor: C.accent }} />
       </View>
-      <View style={{ height: 5, backgroundColor: '#1a3a44', borderRadius: 4, marginTop: 14 }}>
-        <View style={{ width: `${progress * 100}%`, height: 5, backgroundColor: C.green, borderRadius: 4 }} />
-      </View>
-      <SayHint style={{ marginTop: 12 }}>“skip” · “pause” · “louder” · “what's this song?”</SayHint>
+      <SayHint style={{ marginTop: 14 }}>“skip” · “pause” · “louder” · “what's this song?”</SayHint>
     </Panel>
   );
 }
 
 /** A generic message banner. In the real app iOS draws its own banner instead. */
-export function MessageBanner({ app = 'WhatsApp', from = 'Maria', text = 'Running 10 min late, can you grab a table?', color = C.whatsapp }) {
+export function MessageBanner({ app = 'WhatsApp', from = 'Maria', text = 'Running 10 min late, can you grab a table?' }) {
   return (
-    <Panel color={color} style={{ width: 560 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Icon name="chat" color={color} size={44} />
-        <View style={{ marginLeft: 14 }}>
-          <HText style={{ fontSize: 26, fontWeight: '700', color }}>{from} · {app}</HText>
-          <HText style={{ fontSize: T.tiny, color: C.cyan }}>now</HText>
-        </View>
+    <Panel style={{ width: 560 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Label>{app}</Label>
+        <Label>now</Label>
       </View>
-      <HText style={{ fontSize: 28, marginTop: 12, lineHeight: 36 }}>{text}</HText>
+      <HText style={{ fontSize: 28, fontWeight: '600', marginTop: 6 }}>{from}</HText>
+      <HText style={{ fontSize: 26, marginTop: 4, lineHeight: 34 }}>{text}</HText>
       <SayHint style={{ marginTop: 12 }}>Say “Hey Siri, reply to {from}”</SayHint>
     </Panel>
   );
@@ -283,14 +286,9 @@ export function MessageBanner({ app = 'WhatsApp', from = 'Maria', text = 'Runnin
 
 export function CallBanner({ from = 'Mom' }) {
   return (
-    <Panel color={C.green} style={{ width: 500 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Icon name="phone" color={C.green} size={44} />
-        <View style={{ marginLeft: 14 }}>
-          <HText style={{ fontSize: 26, fontWeight: '700', color: C.green }}>{from} · Incoming call</HText>
-          <HText style={{ fontSize: T.small, color: C.cyan }}>mobile</HText>
-        </View>
-      </View>
+    <Panel color={C.accent} style={{ width: 500 }}>
+      <Label color={C.accent}>Incoming call · mobile</Label>
+      <HText style={{ fontSize: 30, fontWeight: '600', marginTop: 6 }}>{from}</HText>
       <SayHint style={{ marginTop: 12 }}>“Hey Siri, answer” · “Hey Siri, decline”</SayHint>
     </Panel>
   );
@@ -299,12 +297,9 @@ export function CallBanner({ from = 'Mom' }) {
 /** Walking / safety note. */
 export function SafetyNote({ title, text }: { title: string; text: string }) {
   return (
-    <Panel color={C.yellow} style={{ width: 460, padding: 18 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Icon name="warn" color={C.yellow} size={30} />
-        <HText style={{ fontSize: T.small, fontWeight: '700', color: C.yellow, marginLeft: 10 }}>{title}</HText>
-      </View>
-      <HText style={{ fontSize: 19, marginTop: 6, lineHeight: 26 }}>{text}</HText>
+    <Panel color={C.accent} style={{ width: 460 }}>
+      <Label color={C.accent}>{title}</Label>
+      <HText style={{ fontSize: 20, marginTop: 6, lineHeight: 28 }}>{text}</HText>
     </Panel>
   );
 }

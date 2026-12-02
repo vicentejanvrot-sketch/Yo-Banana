@@ -60,7 +60,7 @@ export function PostPlayer({ post, height, noViewer, freshVideo }: { post: FeedP
   return (
     <View style={{ height }}>
       {src && WebView ? (
-        <View style={{ flex: 1, borderRadius: 16, overflow: 'hidden', backgroundColor: '#000', borderWidth: 2, borderColor: C.yellow }}>
+        <View style={{ flex: 1, overflow: 'hidden', backgroundColor: '#000', borderWidth: 1.5, borderColor: C.rule }}>
           <WebView
             key={post.id}
             source={src}
@@ -79,9 +79,9 @@ export function PostPlayer({ post, height, noViewer, freshVideo }: { post: FeedP
         </View>
       ) : (
         <View style={{ flex: 1 }}>
-          {post.image ? <Image source={{ uri: post.image }} resizeMode="contain" style={{ width: '100%', height: height * 0.6, borderRadius: 14, backgroundColor: '#000' }} /> : null}
+          {post.image ? <Image source={{ uri: post.image }} resizeMode="contain" style={{ width: '100%', height: height * 0.6, backgroundColor: '#000' }} /> : null}
           <HText numberOfLines={post.image ? 6 : 14} style={{ fontSize: 22, lineHeight: 31, marginTop: 14 }}>{text}</HText>
-          {!WebView && src ? <HText style={{ fontSize: T.tiny, color: C.cyan, marginTop: 10 }}>{noViewer}</HText> : null}
+          {!WebView && src ? <HText style={{ fontSize: T.tiny, color: C.muted, marginTop: 10 }}>{noViewer}</HText> : null}
         </View>
       )}
     </View>
