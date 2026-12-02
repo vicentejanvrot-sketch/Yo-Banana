@@ -1,23 +1,32 @@
 import React from 'react';
 import { View, Text, StyleSheet, ViewStyle, TextStyle } from 'react-native';
-import { C, T, font } from '../theme';
+import { C, T, family } from '../theme';
 
-/** Text with the HUD defaults. Bright colours only: dim colours vanish on the glasses. */
-export function HText({ style, children, numberOfLines }: { style?: TextStyle | TextStyle[]; children: React.ReactNode; numberOfLines?: number }) {
-  return <Text numberOfLines={numberOfLines} style={[styles.text, style as any]}>{children}</Text>;
+/**
+ * Text with the HUD defaults. Bright colours only: dim colours vanish on the glasses.
+ * `mono` sets IBM Plex Mono (labels, times, numbers); otherwise Barlow in the
+ * weight asked for.
+ */
+export function HText({ style, children, numberOfLines, mono }: { style?: TextStyle | TextStyle[] | any; children: React.ReactNode; numberOfLines?: number; mono?: boolean }) {
+  const flat = (StyleSheet.flatten([styles.text, style]) ?? {}) as TextStyle;
+  const { fontWeight, ...rest } = flat;
+  return <Text numberOfLines={numberOfLines} style={[rest, family(fontWeight, mono)]}>{children}</Text>;
 }
 
-/** Outlined card. Fill stays black (see-through); the outline carries the shape. */
-export function Panel({ color = C.cyan, style, children }: { color?: string; style?: ViewStyle | ViewStyle[]; children: React.ReactNode }) {
-  return <View style={[styles.panel, { borderColor: color }, style as any]}>{children}</View>;
+/**
+ * A section of the HUD. No box: a rule across the top in the section's
+ * colour carries the shape, so the street behind stays open.
+ */
+export function Panel({ color = C.rule, style, children }: { color?: string; style?: ViewStyle | ViewStyle[]; children: React.ReactNode }) {
+  return <View style={[styles.panel, { borderTopColor: color }, style as any]}>{children}</View>;
 }
 
-/** Small upper-case label above a section. */
-export function Label({ children, color = C.cyan, style }: { children: React.ReactNode; color?: string; style?: TextStyle }) {
-  return <HText style={[styles.label, { color }, style as any]}>{children}</HText>;
+/** Small upper-case mono label above a section. */
+export function Label({ children, color = C.muted, style }: { children: React.ReactNode; color?: string; style?: TextStyle }) {
+  return <HText mono style={[styles.label, { color }, style as any]}>{typeof children === 'string' ? children.toUpperCase() : children}</HText>;
 }
 
-/** Spoken-command hint line, always yellow so it reads as "you can say this". */
+/** Spoken-command hint line, always the accent colour so it reads as "you can say this". */
 export function SayHint({ children, style }: { children: React.ReactNode; style?: TextStyle }) {
   return <HText style={[styles.hint, style as any]}>{children}</HText>;
 }
@@ -28,17 +37,17 @@ export function Divider() { return <View style={styles.divider} />; }
 export function DifferentTag({ text, style }: { text: string; style?: ViewStyle }) {
   return (
     <View style={[styles.tag, style as any]}>
-      <HText style={styles.tagText}>REAL APP: {text}</HText>
+      <HText mono style={styles.tagText}>REAL APP: {text}</HText>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  text: { ...font, color: C.white, fontSize: T.body },
-  panel: { borderWidth: 2.5, borderRadius: 22, backgroundColor: 'transparent', padding: 24 },
-  label: { fontSize: T.tiny, fontWeight: '700', letterSpacing: 1.2 },
-  hint: { color: C.yellow, fontSize: T.small },
-  divider: { height: 1.5, backgroundColor: C.dimLine, marginVertical: 12 },
-  tag: { position: 'absolute', backgroundColor: '#FF3B6B', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 8 },
-  tagText: { color: '#fff', fontSize: 15, fontWeight: '800', letterSpacing: 0.5 },
+  text: { color: C.text, fontSize: T.body },
+  panel: { borderTopWidth: 2, backgroundColor: 'transparent', paddingTop: 18 },
+  label: { fontSize: T.tiny, fontWeight: '500', letterSpacing: 2 },
+  hint: { color: C.accent, fontSize: T.small, fontWeight: '500' },
+  divider: { height: 1.5, backgroundColor: C.line, marginVertical: 14 },
+  tag: { position: 'absolute', backgroundColor: C.alert, paddingHorizontal: 10, paddingVertical: 4 },
+  tagText: { color: '#000', fontSize: 15, fontWeight: '600', letterSpacing: 1 },
 });

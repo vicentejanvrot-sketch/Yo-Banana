@@ -10,23 +10,17 @@ import { useSettings } from '../settings/Settings';
 import { PostPlayer } from './PostPlayer';
 import { useAsk, AskError } from '../ask/Ask';
 
-const TABS: { icon: IconName; label: string; color: string }[] = [
-  { icon: 'globe', label: 'Browser', color: C.cyan },
-  { icon: 'mail', label: 'Mail', color: C.cyan },
-  { icon: 'plane', label: 'Travel One', color: C.yellow },
-  { icon: 'feed', label: 'My Feeds', color: C.yellow },
-];
+const TABS = ['Browser', 'Mail', 'Travel One', 'My Feeds'];
 
 /** Tabs at the top of the side panel. Switch by voice: "switch to Mail". */
 export function PanelTabs({ active }: { active: string }) {
   return (
-    <View style={{ flexDirection: 'row', marginBottom: 16, flexWrap: 'nowrap', overflow: 'hidden' }}>
-      {TABS.map(t => {
-        const on = t.label === active;
+    <View style={{ flexDirection: 'row', marginBottom: 22, marginTop: -20 }}>
+      {TABS.map(label => {
+        const on = label === active;
         return (
-          <View key={t.label} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 6, marginRight: 6, borderRadius: 999, borderWidth: 2, borderColor: on ? t.color : 'rgba(92,225,255,0.45)', backgroundColor: on ? 'rgba(255,210,63,0.12)' : undefined }}>
-            <Icon name={t.icon} color={on ? t.color : C.cyan} size={18} />
-            <HText numberOfLines={1} style={{ fontSize: 16, marginLeft: 4, color: on ? t.color : C.cyan, fontWeight: on ? '700' : '500' }}>{t.label}</HText>
+          <View key={label} style={{ marginRight: 26, paddingTop: 14, borderTopWidth: 4, borderTopColor: on ? C.accent : 'transparent' }}>
+            <HText mono numberOfLines={1} style={{ fontSize: T.tiny, letterSpacing: 1.5, color: on ? C.accent : C.muted }}>{label.toUpperCase()}</HText>
           </View>
         );
       })}
@@ -35,27 +29,27 @@ export function PanelTabs({ active }: { active: string }) {
 }
 
 /** Right-hand side panel, 620 wide. Leaves the centre and left side clear. */
-export function SidePanel({ color, tab, footer, children, height = 980 }: { color: string; tab?: string; footer?: string; children: React.ReactNode; height?: number }) {
+export function SidePanel({ color = C.rule, tab, footer, children, height = 980 }: { color?: string; tab?: string; footer?: string; children: React.ReactNode; height?: number }) {
   return (
-    <Panel color={color} style={{ width: 620, height, paddingHorizontal: 28, paddingVertical: 22 }}>
+    <Panel color={color} style={{ width: 620, height, paddingTop: 20, paddingBottom: 4 }}>
       {tab ? <PanelTabs active={tab} /> : null}
       <View style={{ flex: 1 }}>{children}</View>
-      {footer ? (<><View style={{ height: 1.5, backgroundColor: color, opacity: 0.4, marginBottom: 14 }} /><SayHint>{footer}</SayHint></>) : null}
+      {footer ? (<><View style={{ height: 1.5, backgroundColor: C.line, marginBottom: 14 }} /><SayHint>{footer}</SayHint></>) : null}
     </Panel>
   );
 }
 
-/** Collapsed panel: a small pill at the edge after "hide panel". */
-export function PanelPill({ icon, label, color }: { icon: IconName; label: string; color: string }) {
+/** Collapsed panel: a small tab at the edge after "hide panel". */
+export function PanelPill({ icon, label, color = C.text }: { icon: IconName; label: string; color?: string }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 2, borderColor: color, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 }}>
-      <Icon name={icon} color={color} size={26} />
-      <HText style={{ fontSize: T.tiny, color, marginLeft: 8, fontWeight: '700' }}>{label}</HText>
+    <View style={{ flexDirection: 'row', alignItems: 'center', borderTopWidth: 2, borderTopColor: color, paddingTop: 8 }}>
+      <Icon name={icon} color={color} size={24} />
+      <HText mono style={{ fontSize: T.tiny, color, marginLeft: 8 }}>{label.toUpperCase()}</HText>
     </View>
   );
 }
 
-const KIND_ICON: Record<TravelRow['kind'], string> = { flight: '✈', move: '➜', stay: '⌂', place: '•' };
+const KIND_ICON: Record<TravelRow['kind'], IconName> = { flight: 'plane', move: 'link', stay: 'moon', place: 'globe' };
 
 function dayLabel(date: string, days: string[], months: string[]) {
   const d = new Date(date + 'T12:00:00');
@@ -71,7 +65,7 @@ function rangeLabel(start?: string, end?: string, months: string[] = []) {
 }
 
 /** Message shown inside a panel when there's nothing to draw yet. */
-function PanelNote({ text, color = C.cyan }: { text: string; color?: string }) {
+function PanelNote({ text, color = C.muted }: { text: string; color?: string }) {
   return <HText style={{ fontSize: 24, lineHeight: 34, color, marginTop: 24 }}>{text}</HText>;
 }
 
@@ -85,7 +79,7 @@ export function TravelPanel() {
 
   let body: React.ReactNode;
   if (!acc?.ready) body = <PanelNote text={t.loading} />;
-  else if (!acc.email.travel) body = <PanelNote text={t.connectTravel} color={C.yellow} />;
+  else if (!acc.email.travel) body = <PanelNote text={t.connectTravel} color={C.accent} />;
   else if (!d) body = <PanelNote text={s?.loading ? t.loading : s?.error ? t.offline : t.noTrips} />;
   else {
     const label = d.when === 'now' ? t.tripNow : d.when === 'next' ? t.tripNext : t.tripLast;
@@ -95,33 +89,33 @@ export function TravelPanel() {
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <View style={{ flex: 1, marginRight: 12 }}>
             <Label>{label}</Label>
-            <HText numberOfLines={1} style={{ fontSize: 36, fontWeight: '800', color: C.yellow }}>{d.trip.name}</HText>
-            <HText numberOfLines={1} style={{ fontSize: 19, color: C.cyan }}>{[d.trip.destination, d.when !== 'now' ? rangeLabel(d.trip.start, d.trip.end, t.months) : ''].filter(Boolean).join(' · ')}</HText>
+            <HText numberOfLines={1} style={{ fontSize: 40, fontWeight: '600', marginTop: 4 }}>{d.trip.name}</HText>
+            <HText numberOfLines={1} style={{ fontSize: T.small, color: C.muted }}>{[d.trip.destination, d.when !== 'now' ? rangeLabel(d.trip.start, d.trip.end, t.months) : ''].filter(Boolean).join(' · ')}</HText>
           </View>
-          <HText style={{ fontSize: 22, color: C.green, fontWeight: '700' }}>{badge}</HText>
+          <HText mono style={{ fontSize: T.tiny, color: C.accent, letterSpacing: 1, marginBottom: 8 }}>{badge.toUpperCase()}</HText>
         </View>
         <View style={{ marginTop: 12 }}>
           {d.rows.length ? d.rows.map((r, i) => (
-            <View key={i} style={{ flexDirection: 'row', paddingVertical: 14, borderTopWidth: 1.5, borderTopColor: 'rgba(255,210,63,0.3)' }}>
-              <HText style={{ width: 92, fontSize: 19, color: C.cyan, fontWeight: '600' }}>{dayLabel(r.date, t.days, t.months)}</HText>
-              <HText style={{ width: 30, fontSize: 22, color: C.yellow }}>{KIND_ICON[r.kind]}</HText>
+            <View key={i} style={{ flexDirection: 'row', paddingVertical: 14, borderTopWidth: 1.5, borderTopColor: C.line }}>
+              <HText mono style={{ width: 104, fontSize: T.tiny, color: C.muted, marginTop: 4 }}>{dayLabel(r.date, t.days, t.months).toUpperCase()}</HText>
+              <View style={{ width: 34, paddingTop: 2 }}><Icon name={KIND_ICON[r.kind]} color={C.muted} size={22} /></View>
               <View style={{ flex: 1 }}>
-                <HText numberOfLines={1} style={{ fontSize: 23, fontWeight: '700' }}>{r.title}</HText>
-                {r.detail ? <HText numberOfLines={1} style={{ fontSize: 19, color: C.cyan }}>{r.detail}</HText> : null}
+                <HText numberOfLines={1} style={{ fontSize: 24, fontWeight: '600' }}>{r.title}</HText>
+                {r.detail ? <HText numberOfLines={1} style={{ fontSize: 19, color: C.muted }}>{r.detail}</HText> : null}
               </View>
             </View>
           )) : <PanelNote text={t.tripNothing} />}
         </View>
-        {s?.error && !s.loading ? <HText style={{ fontSize: T.tiny, color: C.red, marginTop: 10 }}>{t.offline}</HText> : null}
+        {s?.error && !s.loading ? <HText style={{ fontSize: T.tiny, color: C.alert, marginTop: 10 }}>{t.offline}</HText> : null}
       </>
     );
   }
-  return <SidePanel color={C.yellow} tab="Travel One" footer={t.travelHint}>{body}</SidePanel>;
+  return <SidePanel tab="Travel One" footer={t.travelHint}>{body}</SidePanel>;
 }
 
 const PLATFORM: Record<string, { short: string; color: string }> = {
-  youtube: { short: 'YT', color: '#FF8A84' }, linkedin: { short: 'in', color: '#7FB8FF' },
-  instagram: { short: 'IG', color: '#FF7AB2' }, x: { short: 'X', color: C.white }, reddit: { short: 'r/', color: '#FF9A5C' },
+  youtube: { short: 'YT', color: C.muted }, linkedin: { short: 'IN', color: C.muted },
+  instagram: { short: 'IG', color: C.muted }, x: { short: 'X', color: C.muted }, reddit: { short: 'RD', color: C.muted },
 };
 
 function ago(iso?: string) {
@@ -135,7 +129,7 @@ function ago(iso?: string) {
 /** My Feeds: your latest posts and their AI summaries. Scans for new posts only on "refresh all feeds". */
 /** Status as My Feeds shows it; posts cached by an older version only know new / not new. */
 const statusOf = (p: FeedPost): FeedStatus => p.status ?? (p.fresh ? 'not_watched' : 'watched');
-const STATUS_COLOR: Record<FeedStatus, string> = { not_watched: C.green, watched: C.cyan, liked: C.red, watch_later: C.purple };
+const STATUS_COLOR: Record<FeedStatus, string> = { not_watched: C.text, watched: C.muted, liked: C.accent, watch_later: C.text };
 
 /** Seen · Like · Later buttons; tapping the active one sets the post back to new. */
 function StatusButtons({ post, index }: { post: FeedPost; index: number }) {
@@ -147,18 +141,18 @@ function StatusButtons({ post, index }: { post: FeedPost; index: number }) {
     setFailed(false);
     acc?.setFeedStatus(cur === st ? 'not_watched' : st, index).then(ok => { if (!ok) setFailed(true); });
   };
-  const btns: [FeedStatus, string][] = [['watched', t.btnSeen], ['liked', `♥ ${t.btnLike}`], ['watch_later', t.btnLater]];
+  const btns: [FeedStatus, string][] = [['watched', t.btnSeen], ['liked', t.btnLike], ['watch_later', t.btnLater]];
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
       {btns.map(([st, label]) => {
         const on = cur === st;
         return (
-          <Pressable key={st} onPress={() => set(st)} hitSlop={6} style={{ paddingVertical: 6, paddingHorizontal: 14, marginRight: 10, borderRadius: 18, borderWidth: 2, borderColor: STATUS_COLOR[st], backgroundColor: on ? STATUS_COLOR[st] : 'transparent' }}>
-            <HText style={{ fontSize: T.tiny, fontWeight: '800', color: on ? '#000' : STATUS_COLOR[st] }}>{label}</HText>
+          <Pressable key={st} onPress={() => set(st)} hitSlop={6} style={{ paddingVertical: 5, paddingHorizontal: 14, marginRight: 10, borderRadius: 3, borderWidth: 1.5, borderColor: on ? C.accent : C.rule, backgroundColor: on ? C.accent : 'transparent' }}>
+            <HText mono style={{ fontSize: T.tiny, color: on ? '#000' : C.text }}>{label.toUpperCase()}</HText>
           </Pressable>
         );
       })}
-      {failed ? <HText style={{ fontSize: T.tiny, color: C.red }}>{t.statusFailed}</HText> : null}
+      {failed ? <HText style={{ fontSize: T.tiny, color: C.alert }}>{t.statusFailed}</HText> : null}
     </View>
   );
 }
@@ -168,7 +162,7 @@ function StatusBadge({ post }: { post: FeedPost }) {
   const st = statusOf(post);
   if (st === 'not_watched') return null;
   const label = st === 'watched' ? t.badgeSeen : st === 'liked' ? t.badgeLiked : t.badgeLater;
-  return <HText style={{ fontSize: 16, fontWeight: '800', color: STATUS_COLOR[st], marginLeft: 8 }}>{label}</HText>;
+  return <HText mono style={{ fontSize: 16, color: STATUS_COLOR[st], marginLeft: 8 }}>{label.toUpperCase()}</HText>;
 }
 
 export function FeedsPanel(_: { reading?: boolean }) {
@@ -180,19 +174,19 @@ export function FeedsPanel(_: { reading?: boolean }) {
 
   let body: React.ReactNode;
   if (!acc?.ready) body = <PanelNote text={t.loading} />;
-  else if (!acc.email.feeds) body = <PanelNote text={t.connectFeeds} color={C.yellow} />;
+  else if (!acc.email.feeds) body = <PanelNote text={t.connectFeeds} color={C.accent} />;
   else if (!d) body = <PanelNote text={s?.loading ? t.loading : s?.error ? t.offline : t.feedsEmpty} />;
   else if (acc.playing && d.posts[acc.feedSel]) {
     const it = d.posts[acc.feedSel];
-    const pm = PLATFORM[it.platform] ?? { short: it.platform.slice(0, 2).toUpperCase(), color: C.cyan };
+    const pm = PLATFORM[it.platform] ?? { short: it.platform.slice(0, 2).toUpperCase(), color: C.muted };
     body = (
       <>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
-          <HText style={{ fontSize: 22, fontWeight: '800', color: C.yellow, marginRight: 10 }}>{acc.feedSel + 1}</HText>
-          <HText style={{ fontSize: 18, fontWeight: '800', color: pm.color, marginRight: 10 }}>{pm.short}</HText>
-          <HText numberOfLines={1} style={{ flex: 1, fontSize: 22, fontWeight: '700', color: pm.color }}>{it.who}</HText>
+          <HText mono style={{ fontSize: T.tiny, color: C.accent, marginRight: 12 }}>{String(acc.feedSel + 1).padStart(2, '0')}</HText>
+          <HText mono style={{ fontSize: T.tiny, color: C.muted, marginRight: 12 }}>{pm.short}</HText>
+          <HText numberOfLines={1} style={{ flex: 1, fontSize: 24, fontWeight: '600' }}>{it.who}</HText>
           <StatusBadge post={it} />
-          <HText style={{ fontSize: 17, color: C.cyan, marginLeft: 10 }}>{ago(it.publishedAt)}</HText>
+          <HText mono style={{ fontSize: 16, color: C.muted, marginLeft: 10 }}>{ago(it.publishedAt)}</HText>
         </View>
         <PostPlayer post={it} height={610} noViewer={t.noViewer} freshVideo={acc.freshVideo} />
         <StatusButtons post={it} index={acc.feedSel} />
@@ -205,35 +199,35 @@ export function FeedsPanel(_: { reading?: boolean }) {
   const start = Math.floor((acc.feedSel ?? 0) / PAGE) * PAGE;
   const page = d.posts.slice(start, start + PAGE);
   const PageBtn = ({ label, delta, off }: { label: string; delta: number; off: boolean }) => (
-    <Pressable disabled={off} onPress={() => acc.pageFeed(delta)} hitSlop={8} style={{ paddingVertical: 6, paddingHorizontal: 16, borderRadius: 18, borderWidth: 2, borderColor: off ? C.dimLine : C.yellow }}>
-      <HText style={{ fontSize: T.tiny, fontWeight: '800', color: off ? C.dimLine : C.yellow }}>{label}</HText>
+    <Pressable disabled={off} onPress={() => acc.pageFeed(delta)} hitSlop={8} style={{ paddingVertical: 5, paddingHorizontal: 16, borderRadius: 3, borderWidth: 1.5, borderColor: off ? C.line : C.rule }}>
+      <HText mono style={{ fontSize: T.tiny, color: off ? C.line : C.text }}>{label}</HText>
     </Pressable>
   );
   body = (
     <>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <Label>{d.newCount ? `${t.feedsLatest} · ${t.feedsNew(d.newCount)}` : t.feedsLatest}</Label>
-        <HText style={{ fontSize: T.tiny, color: s?.scanning ? C.green : C.cyan }}>
+        <HText mono style={{ fontSize: 16, color: s?.scanning ? C.accent : C.muted }}>
           {s?.scanning ? t.scanning(s.scanning.done, s.scanning.total) : d.lastRun ? t.lastRefresh(new Date(d.lastRun).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : ''}
         </HText>
       </View>
       {page.length ? page.map((it, k) => {
         const i = start + k; // card number stays the same on every page: 6, 7, 8…
-        const pm = PLATFORM[it.platform] ?? { short: it.platform.slice(0, 2).toUpperCase(), color: C.cyan };
+        const pm = PLATFORM[it.platform] ?? { short: it.platform.slice(0, 2).toUpperCase(), color: C.muted };
         const on = i === (acc?.feedSel ?? 0);
         return (
-          <Pressable key={it.id} onPress={() => acc?.openFeed(i)} style={{ flexDirection: 'row', paddingVertical: 12, paddingHorizontal: on ? 12 : 0, marginTop: 8, borderRadius: 14, borderWidth: on ? 2.5 : 0, borderColor: C.yellow, borderTopWidth: on ? 2.5 : 1.5, borderTopColor: on ? C.yellow : C.dimLine }}>
-            <View style={{ alignItems: 'center' }}>
-              <HText style={{ fontSize: 18, fontWeight: '800', color: on ? C.yellow : C.cyan, marginBottom: 2 }}>{i + 1}</HText>
-              <View style={{ width: 46, height: 46, borderRadius: 12, borderWidth: 2, borderColor: pm.color, alignItems: 'center', justifyContent: 'center' }}>
-                <HText style={{ fontSize: 18, fontWeight: '800', color: pm.color }}>{pm.short}</HText>
-              </View>
+          <Pressable key={it.id} onPress={() => acc?.openFeed(i)} style={{ flexDirection: 'row', paddingVertical: 12, paddingLeft: on ? 14 : 0, borderTopWidth: 1.5, borderTopColor: C.line, borderLeftWidth: on ? 4 : 0, borderLeftColor: C.accent }}>
+            <View style={{ width: 44 }}>
+              <HText mono style={{ fontSize: T.tiny, color: on ? C.accent : C.muted }}>{String(i + 1).padStart(2, '0')}</HText>
+              <HText mono style={{ fontSize: 16, color: C.muted, marginTop: 6 }}>{pm.short}</HText>
             </View>
-            <View style={{ flex: 1, marginLeft: 14 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <HText numberOfLines={1} style={{ flex: 1, fontSize: 21, fontWeight: '700', color: pm.color }}>{it.who}{it.video ? '  ▶' : ''}{statusOf(it) === 'not_watched' ? '  ●' : ''}</HText>
+            <View style={{ flex: 1, marginLeft: 10 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                {statusOf(it) === 'not_watched' ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.accent, marginRight: 8 }} /> : null}
+                <HText numberOfLines={1} style={{ flex: 1, fontSize: 22, fontWeight: '600' }}>{it.who}</HText>
+                {it.video ? <HText mono style={{ fontSize: 16, color: C.muted, marginLeft: 8 }}>VIDEO</HText> : null}
                 <StatusBadge post={it} />
-                <HText style={{ fontSize: 17, color: C.cyan, marginLeft: 8 }}>{ago(it.publishedAt)}</HText>
+                <HText mono style={{ fontSize: 16, color: C.muted, marginLeft: 8 }}>{ago(it.publishedAt)}</HText>
               </View>
               <HText numberOfLines={on ? 1 : 2} style={{ fontSize: 20, lineHeight: 27, marginTop: 2 }}>{it.summary || it.title}</HText>
               {on ? <StatusButtons post={it} index={i} /> : null}
@@ -244,33 +238,33 @@ export function FeedsPanel(_: { reading?: boolean }) {
       {n > PAGE ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 }}>
           <PageBtn label="▲" delta={-1} off={start === 0} />
-          <HText style={{ fontSize: T.tiny, color: C.cyan }}>{t.feedsPage(start + 1, Math.min(n, start + PAGE), n)}</HText>
+          <HText mono style={{ fontSize: 16, color: C.muted }}>{t.feedsPage(start + 1, Math.min(n, start + PAGE), n)}</HText>
           <PageBtn label="▼" delta={1} off={start + PAGE >= n} />
         </View>
       ) : null}
     </>
   );
   }
-  return <SidePanel color={C.yellow} tab="My Feeds" footer={acc?.playing ? t.playerHint : t.feedsHint}>{body}</SidePanel>;
+  return <SidePanel tab="My Feeds" footer={acc?.playing ? t.playerHint : t.feedsHint}>{body}</SidePanel>;
 }
 
 const MAILS = [
-  ['Air Canada', 'Your trip to Lisbon: check-in open', '7:40 PM', C.yellow],
-  ['Mom', 'Dinner Sunday?', '6:12 PM', C.green],
-  ['Rork', 'Your build finished', '3:05 PM', C.cyan],
-  ['Bank', 'Statement ready', '1:30 PM', C.cyan],
+  ['Air Canada', 'Your trip to Lisbon: check-in open', '7:40 PM', C.text],
+  ['Mom', 'Dinner Sunday?', '6:12 PM', C.text],
+  ['Rork', 'Your build finished', '3:05 PM', C.text],
+  ['Bank', 'Statement ready', '1:30 PM', C.text],
 ];
 
 /** Gmail inbox, connected with a Google app password. Syncs with Apple Mail. */
 export function MailPanel({ height = 470 }: { height?: number }) {
   return (
-    <SidePanel color={C.cyan} tab="Mail" height={height}>
+    <SidePanel tab="Mail" height={height}>
       <Label>GMAIL · INBOX · 4 UNREAD</Label>
       {MAILS.map(([n, s, t, c], i) => (
-        <View key={i} style={{ paddingVertical: 10, borderTopWidth: 1.5, borderTopColor: C.dimLine, marginTop: i ? 0 : 8 }}>
+        <View key={i} style={{ paddingVertical: 10, borderTopWidth: 1.5, borderTopColor: C.line, marginTop: i ? 0 : 8 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <HText style={{ fontSize: 22, fontWeight: '700', color: c as string }}>{n}</HText>
-            <HText style={{ fontSize: 17, color: C.cyan }}>{t}</HText>
+            <HText style={{ fontSize: 22, fontWeight: '600', color: c as string }}>{n}</HText>
+            <HText mono style={{ fontSize: 16, color: C.muted }}>{t}</HText>
           </View>
           <HText style={{ fontSize: 20 }}>{s}</HText>
         </View>
@@ -282,12 +276,13 @@ export function MailPanel({ height = 470 }: { height?: number }) {
 /** Opened email with voice reply and confirmation. */
 export function MailReadPanel({ height = 470 }: { height?: number }) {
   return (
-    <SidePanel color={C.cyan} tab="Mail" height={height} footer="“send it” · “change it” · “cancel”">
-      <HText style={{ fontSize: 24, fontWeight: '700', color: C.green }}>Mom · Dinner Sunday?</HText>
+    <SidePanel tab="Mail" height={height} footer="“send it” · “change it” · “cancel”">
+      <Label>From Mom</Label>
+      <HText style={{ fontSize: 26, fontWeight: '600', marginTop: 4 }}>Dinner Sunday?</HText>
       <HText style={{ fontSize: 21, lineHeight: 30, marginTop: 8 }}>Hi! Are you free for dinner Sunday at 6? Dad is making lasagna.</HText>
       <Divider />
-      <Label color={C.yellow}>YOUR REPLY · READY TO SEND?</Label>
-      <HText style={{ fontSize: 22, marginTop: 6, color: C.yellow }}>“Sounds good, see you Sunday!”</HText>
+      <Label color={C.accent}>YOUR REPLY · READY TO SEND?</Label>
+      <HText style={{ fontSize: 24, fontWeight: '500', marginTop: 6 }}>“Sounds good, see you Sunday!”</HText>
     </SidePanel>
   );
 }
@@ -295,14 +290,12 @@ export function MailReadPanel({ height = 470 }: { height?: number }) {
 /** Web page in reader mode: text only, so a white website doesn't block the view. */
 export function BrowserPanel({ height = 490 }: { height?: number }) {
   return (
-    <SidePanel color={C.cyan} height={height} footer="“scroll” · “read it to me” · “full page” (only when stopped)">
-      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
-        <Icon name="globe" color={C.cyan} size={26} /><Label style={{ marginLeft: 10 }}>BROWSER · READER VIEW</Label>
+    <SidePanel height={height} footer="“scroll” · “read it to me” · “full page” (only when stopped)">
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 }}>
+        <Label>Browser · reader view</Label>
+        <HText mono style={{ fontSize: 16, color: C.muted }}>weather.gc.ca</HText>
       </View>
-      <View style={{ borderWidth: 1.5, borderColor: 'rgba(92,225,255,0.5)', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6 }}>
-        <HText style={{ fontSize: 17, color: C.cyan }}>weather.gc.ca · Edmonton</HText>
-      </View>
-      <HText style={{ fontSize: 26, fontWeight: '800', color: C.yellow, marginTop: 14 }}>7-day forecast</HText>
+      <HText style={{ fontSize: 28, fontWeight: '600', marginTop: 6 }}>7-day forecast</HText>
       <HText style={{ fontSize: 20, lineHeight: 30, marginTop: 6 }}>Sat: Cloudy, high 3, low −6{'\n'}Sun: Light snow, 2 to 4 cm, high −1{'\n'}Mon: Sunny, high −4</HText>
     </SidePanel>
   );
@@ -316,11 +309,11 @@ export function AskAIPanel() {
 
   let body: React.ReactNode;
   if (state.status === 'idle') body = <PanelNote text={t.askIdle} />;
-  else if (state.status === 'thinking') body = <PanelNote text={t.askThinking} color={C.purple} />;
-  else if (state.status === 'error') body = <PanelNote text={errText[state.error ?? 'failed']} color={state.error === 'signin' ? C.yellow : C.red} />;
+  else if (state.status === 'thinking') body = <PanelNote text={t.askThinking} color={C.text} />;
+  else if (state.status === 'error') body = <PanelNote text={errText[state.error ?? 'failed']} color={state.error === 'signin' ? C.accent : C.alert} />;
   else if (state.refused) body = <PanelNote text={t.askRefused} />;
   else {
-    // Numbered lines ("1. Name - detail") are drawn like a list: name in yellow, detail in cyan.
+    // Numbered lines ("1. Name - detail") are drawn like a list: name bold, detail in the quieter colour.
     const lines = (state.answer ?? '').split(/\n+/).map(l => l.trim()).filter(Boolean);
     body = (
       <View style={{ marginTop: 20 }}>
@@ -329,16 +322,16 @@ export function AskAIPanel() {
           if (!m) return <HText key={i} style={{ fontSize: 24, lineHeight: 34, marginTop: i ? 12 : 0 }}>{l}</HText>;
           return (
             <View key={i} style={{ marginTop: 14 }}>
-              <HText style={{ fontSize: 23, fontWeight: '700', color: C.yellow }}>{m[1] + m[2]}</HText>
-              {m[3] ? <HText style={{ fontSize: 22, lineHeight: 30, color: C.cyan }}>{m[3]}</HText> : null}
+              <HText style={{ fontSize: 24, fontWeight: '600' }}>{m[1] + m[2]}</HText>
+              {m[3] ? <HText style={{ fontSize: 22, lineHeight: 30, color: C.muted }}>{m[3]}</HText> : null}
             </View>
           );
         })}
         {state.sources?.length ? (
           <View style={{ marginTop: 22 }}>
-            <Label color={C.purple}>{t.askSources}</Label>
+            <Label>{t.askSources}</Label>
             {state.sources.map(src => (
-              <HText key={src.url} numberOfLines={1} style={{ fontSize: 17, color: C.cyan, opacity: 0.8, marginTop: 4 }}>{src.title}</HText>
+              <HText key={src.url} mono numberOfLines={1} style={{ fontSize: 16, color: C.muted, marginTop: 4 }}>{src.title}</HText>
             ))}
           </View>
         ) : null}
@@ -347,15 +340,12 @@ export function AskAIPanel() {
   }
 
   return (
-    <SidePanel color={C.purple} footer={t.askHint}>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Icon name="spark" color={C.purple} size={46} />
-        <HText style={{ fontSize: 30, fontWeight: '800', color: C.purple, marginLeft: 14 }}>Ask AI</HText>
-      </View>
+    <SidePanel footer={t.askHint}>
+      <Label color={C.accent}>Ask AI</Label>
       {state.question ? (
-        <Panel color={C.green} style={{ marginTop: 20, padding: 16, borderRadius: 16, borderWidth: 2 }}>
-          <HText numberOfLines={3} style={{ fontSize: 24, color: C.green }}>“{state.question}”</HText>
-        </Panel>
+        <View style={{ marginTop: 14, paddingLeft: 18, borderLeftWidth: 4, borderLeftColor: C.accent }}>
+          <HText numberOfLines={3} style={{ fontSize: 30, fontWeight: '500', lineHeight: 38 }}>{state.question}</HText>
+        </View>
       ) : null}
       {body}
     </SidePanel>
@@ -367,7 +357,7 @@ export function VideoCorner({ mini = false }: { mini?: boolean }) {
   const w = mini ? 240 : 576, h = mini ? 135 : 324;
   return (
     <View style={{ width: w + 8 }}>
-      <View style={{ borderWidth: 3, borderColor: C.red, borderRadius: 16, overflow: 'hidden' }}>
+      <View style={{ borderWidth: 1.5, borderColor: C.rule, overflow: 'hidden' }}>
         <Svg width={w} height={h} viewBox="0 0 576 324">
           <Defs><LinearGradient id="vs" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#ff9a5a" /><Stop offset=".55" stopColor="#ffd27a" /><Stop offset="1" stopColor="#3a6aa0" /></LinearGradient></Defs>
           <Rect width={576} height={324} fill="url(#vs)" /><Circle cx={380} cy={150} r={46} fill="#fff3c4" />
@@ -377,8 +367,8 @@ export function VideoCorner({ mini = false }: { mini?: boolean }) {
         </Svg>
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 }}>
-        <HText style={{ fontSize: mini ? 17 : 21, color: C.red, fontWeight: '700' }}>{mini ? 'YouTube · 3:12' : 'YouTube · Sunset timelapse 4K'}</HText>
-        {!mini && <HText style={{ fontSize: 21, color: C.cyan }}>3:12 / 8:40</HText>}
+        <HText style={{ fontSize: mini ? 18 : 21, fontWeight: '600' }}>{mini ? 'YouTube · 3:12' : 'YouTube · Sunset timelapse 4K'}</HText>
+        {!mini && <HText mono style={{ fontSize: T.tiny, color: C.muted }}>3:12 / 8:40</HText>}
       </View>
       {!mini && <SayHint style={{ marginTop: 6, fontSize: 19 }}>“pause” · “minimize video” · “listen only” · “close video”</SayHint>}
     </View>

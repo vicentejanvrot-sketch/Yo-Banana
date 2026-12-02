@@ -2,7 +2,7 @@ import React from 'react';
 import { View } from 'react-native';
 import { C } from '../theme';
 import { HudFrame } from '../components/HudFrame';
-import { HText, Panel, SayHint, DifferentTag } from '../components/Primitives';
+import { HText, Panel, SayHint, DifferentTag, Label } from '../components/Primitives';
 import { Icon } from '../components/Icon';
 import { ClockWeather, CompassStrip, MapBlock, MicStatus, AppDock, NowPlaying, MessageBanner, CallBanner, SafetyNote } from '../components/Widgets';
 import { PhotosPanel } from '../components/PhotosPanel';
@@ -33,7 +33,7 @@ export const SCREENS: ScreenDef[] = [
     render: () => <HudFrame topLeft={<ClockWeather compact />} topCenter={<CompassStrip />} topRight={<MicStatus />}
       overlay={<>
         <View style={{ position: 'absolute', bottom: 70, left: 0, right: 0 }}><AppDock selected="Travel One" /></View>
-        <View style={{ position: 'absolute', bottom: 22, left: 0, right: 0, alignItems: 'center' }}><SayHint style={{ color: C.cyan }}>Say an app name · “hide apps” to clear the view</SayHint></View>
+        <View style={{ position: 'absolute', bottom: 22, left: 0, right: 0, alignItems: 'center' }}><SayHint style={{ color: C.muted }}>Say an app name · “hide apps” to clear the view</SayHint></View>
       </>} /> },
 
   { id: '03-notifications', title: 'Messages and calls', sub: 'A WhatsApp message and a call arrive. You answer with Siri.', mode: 'Walking',
@@ -66,10 +66,10 @@ export const SCREENS: ScreenDef[] = [
   { id: '10-social-warning', title: 'Opening Instagram while walking', sub: 'Social apps take the whole view, so Yo Banana asks first.', mode: 'Walking',
     render: () => <HudFrame {...base}
       overlay={<View style={{ position: 'absolute', top: 330, left: 0, right: 0, alignItems: 'center' }}>
-        <Panel color={C.yellow} style={{ width: 760, padding: 32, alignItems: 'center' }}>
-          <Icon name="warn" color={C.yellow} size={64} />
-          <HText style={{ fontSize: 34, fontWeight: '800', color: C.yellow, marginTop: 10 }}>You're moving</HText>
-          <HText style={{ fontSize: 24, marginTop: 10, textAlign: 'center', lineHeight: 34 }}>Instagram fills your whole view and blocks the street.{'\n'}Open it anyway, or see Instagram posts in My Feeds?</HText>
+        <Panel color={C.accent} style={{ width: 760, paddingTop: 24 }}>
+          <Label color={C.accent}>Heads up</Label>
+          <HText style={{ fontSize: 40, fontWeight: '600', marginTop: 8 }}>You're moving</HText>
+          <HText style={{ fontSize: 24, marginTop: 10, lineHeight: 34 }}>Instagram fills your whole view and blocks the street.{'\n'}Open it anyway, or see Instagram posts in My Feeds?</HText>
           <SayHint style={{ marginTop: 16, fontSize: 22 }}>“open anyway” · “show in My Feeds” · “cancel”</SayHint>
         </Panel>
       </View>} /> },

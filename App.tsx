@@ -5,7 +5,7 @@ import { Linking } from 'react-native';
 import { useKeepAwake } from 'expo-keep-awake';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { SCREENS } from './src/screens';
-import { C, SCREEN } from './src/theme';
+import { C, T, SCREEN, FONTS, fontState } from './src/theme';
 import { HText } from './src/components/Primitives';
 import { LiveProvider } from './src/live/LiveData';
 import { VoiceProvider } from './src/voice/Voice';
@@ -55,8 +55,29 @@ function useFreshUpdate() {
   }, []);
 }
 
+/**
+ * Loads Barlow and IBM Plex Mono. Waits at most 2.5 s; if they can't load,
+ * the app carries on with the phone's system font.
+ */
+function useAppFonts() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let done = false;
+    const finish = (ok: boolean) => { if (done) return; done = true; fontState.ready = ok; setReady(true); };
+    const timer = setTimeout(() => finish(false), 2500);
+    try {
+      const Font = require('expo-font');
+      Font.loadAsync(FONTS).then(() => finish(true), () => finish(false));
+    } catch { finish(false); }
+    return () => clearTimeout(timer);
+  }, []);
+  return ready;
+}
+
 export default function App() {
   useFreshUpdate();
+  const fontsReady = useAppFonts();
+  if (!fontsReady) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
   return (
     <SettingsProvider>
       <AccountsProvider>
@@ -186,15 +207,15 @@ function Hud() {
         </View>
         {pipTip ? (
           <View pointerEvents="none" style={{ position: 'absolute', top: 360, left: 360, right: 360, alignItems: 'center' }}>
-            <View style={{ borderWidth: 2, borderColor: C.cyan, borderRadius: 24, paddingHorizontal: 40, paddingVertical: 28, backgroundColor: 'rgba(7,10,28,0.85)' }}>
-              <HText style={{ color: C.cyan, fontSize: 34, lineHeight: 48, textAlign: 'center' }}>{pipTip}</HText>
+            <View style={{ borderTopWidth: 2, borderTopColor: C.accent, paddingHorizontal: 40, paddingVertical: 28, backgroundColor: 'rgba(0,0,0,0.85)' }}>
+              <HText style={{ fontSize: 34, lineHeight: 46, textAlign: 'center' }}>{pipTip}</HText>
             </View>
           </View>
         ) : null}
         {showLabel && (
           <View style={{ position: 'absolute', top: 120, left: 0, right: 0, alignItems: 'center' }}>
-            <HText style={{ color: C.cyan, fontSize: 20 }}>
-              {screen.title}
+            <HText mono style={{ color: C.muted, fontSize: T.tiny, letterSpacing: 2 }}>
+              {screen.title.toUpperCase()}
             </HText>
           </View>
         )}
