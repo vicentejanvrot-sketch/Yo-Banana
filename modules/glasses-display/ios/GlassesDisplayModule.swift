@@ -15,6 +15,22 @@ final class GlassesScreen {
   private(set) var stage: UIView?
 
   var isConnected: Bool { window != nil }
+
+  /// iOS 27: the glasses' own screen is only offered while a view controller has
+  /// registered for it (before that, iOS just mirrors the phone).
+  private var registration: AnyObject?
+  private weak var registeredOn: UIViewController?
+
+  func registerAccessory(on controller: UIViewController) {
+    if registration != nil && registeredOn === controller { return }
+    if #available(iOS 27.0, *) {
+      let config = UISceneConfiguration(name: "Glasses", sessionRole: .windowExternalDisplayNonInteractive)
+      config.delegateClass = GlassesSceneDelegate.self
+      let accessory = UISceneAccessory.externalNonInteractive(sceneConfiguration: config)
+      registration = controller.registerSceneAccessory(accessory)
+      registeredOn = controller
+    }
+  }
   var size: CGSize { window?.bounds.size ?? .zero }
 
   func connect(_ window: UIWindow) {
@@ -41,7 +57,9 @@ public class GlassesSceneDelegate: UIResponder, UIWindowSceneDelegate {
 
   public func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
     guard let windowScene = scene as? UIWindowScene else { return }
+    guard session.role == .windowExternalDisplayNonInteractive else { return }
     let window = UIWindow(windowScene: windowScene)
+    window.isUserInteractionEnabled = false
     let root = UIViewController()
     root.view.backgroundColor = .black
     window.rootViewController = root
@@ -86,6 +104,14 @@ public class GlassesHostView: ExpoView {
   public override func didMoveToSuperview() {
     super.didMoveToSuperview()
     scheduleUpdate()
+  }
+
+  public override func didMoveToWindow() {
+    super.didMoveToWindow()
+    // On the phone's own window: ask iOS for the glasses' screen (needed from iOS 27).
+    if let w = window, w !== GlassesScreen.shared.window, let root = w.rootViewController {
+      GlassesScreen.shared.registerAccessory(on: root)
+    }
   }
 
   private func scheduleUpdate() {

@@ -196,7 +196,6 @@ export function CameraLayer({ slot }: { slot: CamSlot }) {
   const big = slot === 'big';
   const w = big ? 1120 : slot === 'corner' ? 480 : 820;
   const h = Math.round(w * 9 / 16);
-  const CameraView = Cam.CameraView;
   // Each half of the split screen is 900 wide, 40 from the edge, starting 250 down (under the clock).
   const place =
     slot === 'left' ? { left: 40 + (900 - w - 6) / 2, top: 250 } :
@@ -206,15 +205,7 @@ export function CameraLayer({ slot }: { slot: CamSlot }) {
   return (
     <View pointerEvents="none" style={{ position: 'absolute', ...place, alignItems: 'flex-end' }}>
       <View style={{ width: w + 6, height: h + 6, borderWidth: 1.5, borderColor: state.recording ? C.alert : C.rule, overflow: 'hidden', backgroundColor: '#000' }}>
-        <CameraView
-          ref={cam.viewRef}
-          style={{ width: w, height: h, margin: 1.5 }}
-          facing="back"
-          mode={state.mode}
-          ratio="16:9"
-          onCameraReady={cam.onReady}
-          onMountError={() => {}}
-        />
+        <LiveView width={w} height={h} />
         {white ? <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: '#fff', opacity: 0.8 }} /> : null}
         {state.recording ? (
           <View style={{ position: 'absolute', top: 14, left: 16, flexDirection: 'row', alignItems: 'center' }}>
@@ -225,5 +216,42 @@ export function CameraLayer({ slot }: { slot: CamSlot }) {
       </View>
       {slot !== 'corner' ? <SayHint style={{ marginTop: 14, color: C.muted }}>{t.camHint}</SayHint> : null}
     </View>
+  );
+}
+
+/**
+ * The live picture. iOS shows only black until Camera is allowed, so this asks
+ * as soon as the box appears (not only on the first photo) and starts the
+ * camera once it's allowed. If it was refused, it says where to turn it on.
+ */
+function LiveView({ width, height }: { width: number; height: number }) {
+  const cam = useCamera();
+  const { t } = useSettings();
+  const [perm, request] = Cam!.useCameraPermissions();
+  React.useEffect(() => {
+    if (perm && !perm.granted && perm.canAskAgain) request().catch(() => null);
+  }, [perm?.status]);
+  if (!cam) return null;
+  if (!perm?.granted) {
+    return (
+      <View style={{ width, height, margin: 1.5, alignItems: 'center', justifyContent: 'center' }}>
+        {perm && !perm.canAskAgain ? (
+          <HText style={{ color: C.muted, fontSize: T.small, textAlign: 'center', paddingHorizontal: 40 }}>{t.camNoPermission}</HText>
+        ) : null}
+      </View>
+    );
+  }
+  const CameraView = Cam!.CameraView;
+  return (
+    <CameraView
+      ref={cam.viewRef}
+      style={{ width, height, margin: 1.5 }}
+      facing="back"
+      mode={cam.state.mode}
+      ratio="16:9"
+      active
+      onCameraReady={cam.onReady}
+      onMountError={() => {}}
+    />
   );
 }
