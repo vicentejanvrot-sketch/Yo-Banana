@@ -17,6 +17,7 @@ import { AskProvider, useAsk } from './src/ask/Ask';
 import { reach } from './src/voice/reach';
 import { YouTubeProvider, useYouTube } from './src/youtube/YouTube';
 import type { Action, Corner, Pane } from './src/voice/commands';
+import { ScreenIdCtx, moveMain, resizeMain, resetWindows, type Spot } from './src/components/Movable';
 import { setCompassShown } from './src/components/compassShown';
 import { CameraProvider, CameraLayer, useCamera, type CamSlot } from './src/camera/Camera';
 import { PhoneRemote, type RemoteKey } from './src/components/PhoneRemote';
@@ -167,6 +168,11 @@ function Hud() {
     if (a.id === 'camZoomIn' && cam) { cam.zoomBy(0.1); goTo(CAM_SCREEN); return; }
     if (a.id === 'camZoomOut' && cam) { cam.zoomBy(-0.1); goTo(CAM_SCREEN); return; }
     // The compass strip at the top is hidden until asked for.
+    // Windows: "move window to the top left", "window bigger", "reset windows".
+    if (a.id === 'winMove') { moveMain((a.spot ?? 'center') as Spot); return; }
+    if (a.id === 'winBigger') { resizeMain(1.2); return; }
+    if (a.id === 'winSmaller') { resizeMain(1 / 1.2); return; }
+    if (a.id === 'winReset') { resetWindows(); return; }
     if (a.id === 'compassOn') { setCompassShown(true); return; }
     if (a.id === 'compassOff') { setCompassShown(false); return; }
     // Side view / full view: the whole HUD shrinks into a corner, or fills the glasses again.
@@ -298,7 +304,7 @@ function Hud() {
           <CameraLayer slot={camSlot} />
         </View>
         <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, zIndex: 1 }}>
-          {screen.id === SPLIT_SCREEN ? <SplitView panes={split} /> : screen.render()}
+          <ScreenIdCtx.Provider value={screen.id}>{screen.id === SPLIT_SCREEN ? <SplitView panes={split} /> : screen.render()}</ScreenIdCtx.Provider>
         </View>
         <View pointerEvents="none" style={{ zIndex: 3, position: 'absolute', bottom: 40, left: 0, right: screen.panel ? 620 : 0, alignItems: 'center' }}>
           <VoiceBar />

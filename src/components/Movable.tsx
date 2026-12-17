@@ -1,0 +1,157 @@
+import React from 'react';
+import { View, type LayoutChangeEvent } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { SCREEN } from '../theme';
+
+/**
+ * Windows you can move and resize: YouTube, the camera box and the side panels
+ * (mail, Ask AI, feeds, trips, photos). You drag them on the phone's copy of
+ * the glasses, or say "move window to the top left", "window bigger".
+ * Where you put each one is remembered.
+ */
+
+export type Place = { dx: number; dy: number; scale: number };
+export type Rect = { x: number; y: number; w: number; h: number };
+/** Where the window sits before it's moved: distance from the HUD's edges. */
+export type Anchor = { left?: number; right?: number; top: number };
+
+const KEY = 'yb.windows.v1';
+const MIN = 0.5, MAX = 1.8;
+const HOME: Place = { dx: 0, dy: 0, scale: 1 };
+
+let places: Record<string, Place> = {};
+/** Windows on screen now, with where they'd be if never moved (unscaled). */
+const mounted = new Map<string, Rect>();
+const listeners = new Set<() => void>();
+let version = 0;
+const notify = () => { version++; listeners.forEach(l => l()); };
+
+AsyncStorage.getItem(KEY).then(v => { if (v) { try { places = JSON.parse(v) ?? {}; notify(); } catch {} } }).catch(() => {});
+let saveTimer: any = null;
+const save = () => {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => AsyncStorage.setItem(KEY, JSON.stringify(places)).catch(() => {}), 400);
+};
+
+export const placeOf = (id: string): Place => places[id] ?? HOME;
+
+/** Keeps at least a strip of the window on screen, and the size within limits. */
+function fit(base: Rect, p: Place): Place {
+  const scale = Math.max(MIN, Math.min(MAX, p.scale));
+  const w = base.w * scale, h = base.h * scale;
+  const keep = 120;
+  const x = Math.max(keep - w, Math.min(SCREEN.w - keep, base.x + p.dx));
+  const y = Math.max(0, Math.min(SCREEN.h - keep, base.y + p.dy));
+  return { dx: x - base.x, dy: y - base.y, scale };
+}
+
+export function setPlace(id: string, p: Place, persist = true) {
+  const base = mounted.get(id);
+  places = { ...places, [id]: base ? fit(base, p) : p };
+  notify();
+  if (persist) save();
+}
+
+/** Where the window is now on the HUD. */
+export function rectOf(id: string): Rect | null {
+  const base = mounted.get(id);
+  if (!base) return null;
+  const p = placeOf(id);
+  return { x: base.x + p.dx, y: base.y + p.dy, w: base.w * p.scale, h: base.h * p.scale };
+}
+
+/** The window under a point on the HUD (the smallest one, if they overlap). */
+export function windowAt(x: number, y: number): string | null {
+  let best: string | null = null, area = Infinity;
+  for (const id of mounted.keys()) {
+    const r = rectOf(id);
+    if (!r || x < r.x || x > r.x + r.w || y < r.y || y > r.y + r.h) continue;
+    if (r.w * r.h < area) { area = r.w * r.h; best = id; }
+  }
+  return best;
+}
+
+/** The biggest window on screen: the one "move window" means. */
+export function mainWindow(): string | null {
+  let best: string | null = null, area = 0;
+  for (const id of mounted.keys()) {
+    const r = rectOf(id);
+    if (r && r.w * r.h > area) { area = r.w * r.h; best = id; }
+  }
+  return best;
+}
+
+export type Spot = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'center' | 'left' | 'right' | 'top' | 'bottom';
+
+/** "move window to the top left": puts the main window in that spot. */
+export function moveMain(spot: Spot): boolean {
+  const id = mainWindow();
+  const base = id ? mounted.get(id) : null;
+  if (!id || !base) return false;
+  const p = placeOf(id);
+  const w = base.w * p.scale, h = base.h * p.scale, m = 50;
+  const x = spot.includes('left') ? m : spot.includes('right') ? SCREEN.w - m - w : (SCREEN.w - w) / 2;
+  const y = spot.includes('top') ? 130 : spot.includes('bottom') ? SCREEN.h - m - h : (SCREEN.h - h) / 2;
+  setPlace(id, { ...p, dx: x - base.x, dy: y - base.y });
+  return true;
+}
+
+/** "window bigger" / "smaller": grows or shrinks the main window, keeping its middle in place. */
+export function resizeMain(factor: number): boolean {
+  const id = mainWindow();
+  const base = id ? mounted.get(id) : null;
+  if (!id || !base) return false;
+  const p = placeOf(id);
+  const scale = Math.max(MIN, Math.min(MAX, p.scale * factor));
+  const cx = base.x + p.dx + (base.w * p.scale) / 2, cy = base.y + p.dy + (base.h * p.scale) / 2;
+  setPlace(id, { scale, dx: cx - (base.w * scale) / 2 - base.x, dy: cy - (base.h * scale) / 2 - base.y });
+  return true;
+}
+
+/** "reset windows": everything back where it started. */
+export function resetWindows() {
+  places = {};
+  notify();
+  save();
+}
+
+export function useWindowsVersion() {
+  return React.useSyncExternalStore(
+    l => { listeners.add(l); return () => { listeners.delete(l); }; },
+    () => version,
+    () => version,
+  );
+}
+
+/**
+ * Wraps a window. `anchor` says where it normally sits (as its slot puts it);
+ * the window is moved and scaled from there.
+ */
+export function Movable({ id, anchor, fixed, children }: { id: string; anchor: Anchor; fixed?: boolean; children: React.ReactNode }) {
+  useWindowsVersion();
+  const [size, setSize] = React.useState<{ w: number; h: number } | null>(null);
+  const onLayout = (e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    if (!size || Math.abs(size.w - width) > 1 || Math.abs(size.h - height) > 1) setSize({ w: width, h: height });
+  };
+  React.useEffect(() => {
+    if (!size || fixed) return;
+    const x = anchor.left !== undefined ? anchor.left : SCREEN.w - (anchor.right ?? 0) - size.w;
+    mounted.set(id, { x, y: anchor.top, w: size.w, h: size.h });
+    notify();
+    return () => { mounted.delete(id); notify(); };
+  }, [id, fixed, size?.w, size?.h, anchor.left, anchor.right, anchor.top]);
+  const p = fixed ? HOME : placeOf(id);
+  const moved = p.dx || p.dy || p.scale !== 1;
+  return (
+    <View
+      onLayout={onLayout}
+      style={moved ? { transformOrigin: 'top left', transform: [{ translateX: p.dx }, { translateY: p.dy }, { scale: p.scale }] } : undefined}
+    >
+      {children}
+    </View>
+  );
+}
+
+/** Which screen is showing, so a side panel remembers its place per screen. */
+export const ScreenIdCtx = React.createContext('');

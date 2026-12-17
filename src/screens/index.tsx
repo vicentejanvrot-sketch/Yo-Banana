@@ -1,6 +1,7 @@
 import React from 'react';
 import { View } from 'react-native';
-import { C } from '../theme';
+import { C, SCREEN } from '../theme';
+import { Movable } from '../components/Movable';
 import { HudFrame } from '../components/HudFrame';
 import { HText, Panel, SayHint, DifferentTag, Label } from '../components/Primitives';
 import { Icon } from '../components/Icon';
@@ -19,8 +20,8 @@ function YouTubeScreen() {
   const yt = useYouTube();
   const st = yt?.state;
   if (!st || st.mode === 'idle') return <HudFrame {...baseSmall} topRight={<YouTubeIdle />} />;
-  if (st.big) return <HudFrame {...baseSmall} overlay={<View style={{ position: 'absolute', right: 50, top: 130 }}><YouTubeBox /></View>} />;
-  return <HudFrame {...baseSmall} topRight={<YouTubeBox />} />;
+  if (st.big) return <HudFrame {...baseSmall} overlay={<View style={{ position: 'absolute', right: 50, top: 130 }}><Movable id="youtube-big" anchor={{ right: 50, top: 130 }}><YouTubeBox /></Movable></View>} />;
+  return <HudFrame {...baseSmall} topRight={<Movable id="youtube" anchor={{ right: SCREEN.edge + 4, top: SCREEN.edge }}><YouTubeBox /></Movable>} />;
 }
 
 export type ScreenDef = { id: string; title: string; sub: string; mode: 'Walking' | 'Stopped'; panel?: boolean; render: () => React.ReactElement };
