@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 /**
  * Turns what you said into an action, in English, French, Spanish or
  * Portuguese (Brazil). Pure functions, no React, so they are easy to test.
@@ -317,7 +318,11 @@ const PHONE_APPS: { name: string; words: string; url: string; pip?: boolean }[] 
   { name: 'Spotify', words: 'spotify|spot if i|spotty fly', url: 'spotify:' },
   // Only "the YouTube app" leaves Yo Banana: "open YouTube" plays inside it (see youtubeCommand).
   { name: 'YouTube', words: 'you ?tube(?=\\s+app)', url: 'youtube://', pip: true },
-  { name: 'Netflix', words: 'netflix', url: 'nflx://', pip: true },
+  // "open the Netflix app" / "Netflix app" opens the app. Plain "open Netflix" opens netflix.com in
+  // Safari instead (x-safari-https stops iOS from handing the link to the app), so the glasses'
+  // Side View can be used. iOS 17+; elsewhere it's a normal web link.
+  { name: 'Netflix', words: 'netflix(?=\\s+app)', url: 'nflx://', pip: true },
+  { name: 'Netflix', words: 'netflix', url: Platform.OS === 'ios' ? 'x-safari-https://www.netflix.com/browse' : 'https://www.netflix.com/browse' },
   { name: 'WhatsApp', words: 'whatsapp|whats app', url: 'whatsapp://' },
   { name: 'Gmail', words: 'gmail|g mail', url: 'googlegmail://' },
   { name: 'Google Maps', words: 'google maps', url: 'comgooglemaps://' },
