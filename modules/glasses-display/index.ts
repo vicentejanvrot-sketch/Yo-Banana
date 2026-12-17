@@ -40,3 +40,15 @@ export function GlassesHost({ active, canvasWidth, canvasHeight, ...rest }: View
   if (!NativeHost) return React.createElement(View, rest);
   return React.createElement(NativeHost, { ...rest, active, canvasWidth, canvasHeight });
 }
+
+// A live copy of the glasses' screen for the phone (added after build 13; older builds don't have it).
+let NativeMirror: any = null;
+if (Platform.OS === 'ios' && requireOptionalNativeModule('GlassesMirror')) {
+  try { NativeMirror = requireNativeView('GlassesMirror'); } catch { NativeMirror = null; }
+}
+export const mirrorSupported = !!NativeMirror;
+
+export function GlassesMirror(props: ViewProps) {
+  if (!NativeMirror) return null;
+  return React.createElement(NativeMirror, props);
+}

@@ -1,6 +1,1 @@
-{
-  "platforms": ["apple"],
-  "apple": {
-    "modules": ["GlassesDisplayModule"]
-  }
-}
+{"platforms":["apple"],"apple":{"modules":["GlassesDisplayModule","GlassesMirrorModule"]}}
