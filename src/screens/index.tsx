@@ -63,6 +63,13 @@ export const SCREENS: ScreenDef[] = [
   { id: '11-photos', panel: true, title: 'Photos', sub: 'Your latest photos and videos at the side. Say “open Photos app” for full screen.', mode: 'Walking',
     render: () => <HudFrame {...baseSmall} right={<PhotosPanel />} /> },
 
+  { id: '12-camera', title: 'Camera', sub: 'What the phone camera sees. “take a photo”, “start video”, “stop video”.', mode: 'Walking',
+    render: () => <HudFrame {...baseSmall} /> },
+
+  // Drawn by App (it knows which two things you picked); see src/screens/Split.tsx.
+  { id: '13-split', title: 'Split screen', sub: 'Two things side by side. “YouTube on the left”, “Ask AI on the right”.', mode: 'Stopped',
+    render: () => <HudFrame {...baseSmall} /> },
+
   { id: '10-social-warning', title: 'Opening Instagram while walking', sub: 'Social apps take the whole view, so Yo Banana asks first.', mode: 'Walking',
     render: () => <HudFrame {...base}
       overlay={<View style={{ position: 'absolute', top: 330, left: 0, right: 0, alignItems: 'center' }}>

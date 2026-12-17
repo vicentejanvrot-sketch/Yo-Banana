@@ -38,7 +38,8 @@ function pageScript(opts: { pickFirst: boolean; hideBar: boolean }) {
 }
 
 /** The video box: small in the corner, or big in the middle ("bigger" / "smaller"). */
-export function YouTubeBox() {
+/** width: a fixed width (split screen); otherwise small in the corner or big after "bigger". */
+export function YouTubeBox({ width }: { width?: number } = {}) {
   const yt = useYouTube();
   const { t } = useSettings();
   const ref = React.useRef<any>(null);
@@ -50,7 +51,7 @@ export function YouTubeBox() {
   if (!yt) return null;
   const s = yt.state;
   const big = s.big;
-  const w = big ? 1280 : 640, h = big ? 720 : 360;
+  const w = width ?? (big ? 1280 : 640), h = Math.round(w * 9 / 16);
   const video = s.mode === 'video' ? s.results[s.index] : undefined;
   const source = video && !s.url
     ? { uri: `https://www.youtube.com/embed/${video.id}?${EMBED_Q}`, headers: { Referer: 'https://myfeeds.app/' } }
@@ -76,7 +77,7 @@ export function YouTubeBox() {
             allowsFullscreenVideo={false}
             allowsLinkPreview={false}
             sharedCookiesEnabled
-            injectedJavaScript={pageScript({ pickFirst: !!s.pickFirst, hideBar: s.mode === 'video' && !big })}
+            injectedJavaScript={pageScript({ pickFirst: !!s.pickFirst, hideBar: s.mode === 'video' && (!big || !!width) })}
             onNavigationStateChange={(nav: any) => {
               const title = String(nav?.title ?? '').replace(/\s*-\s*YouTube\s*$/, '').trim();
               if (s.mode === 'browse' && title && !/^(youtube|m\.youtube\.com|https?:)/i.test(title)) yt.setTitle(title);
@@ -104,11 +105,11 @@ export function YouTubeBox() {
 }
 
 /** Before anything is playing: how to start, plus a button to open YouTube's home page in the box. */
-export function YouTubeIdle() {
+export function YouTubeIdle({ width = 640 }: { width?: number } = {}) {
   const yt = useYouTube();
   const { t } = useSettings();
   return (
-    <Panel style={{ width: 640, alignItems: 'flex-start' }}>
+    <Panel style={{ width, alignItems: 'flex-start' }}>
       <Label>YouTube</Label>
       <HText style={{ fontSize: 32, fontWeight: '600', marginTop: 6 }}>{t.ytIdleTitle}</HText>
       <SayHint style={{ marginTop: 14, fontSize: 24 }}>{t.ytIdleHint}</SayHint>

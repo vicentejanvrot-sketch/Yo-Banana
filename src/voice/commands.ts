@@ -10,10 +10,24 @@ import { Platform } from 'react-native';
 import type { Lang, Strings } from '../i18n';
 
 /** What to do: show a screen, and/or change the wake phrase ("setWake"). */
-export type Action = { screen?: string; doing: string; setWake?: string; id?: CommandId; url?: string; index?: number; question?: string; comms?: Comms; pip?: string; query?: string };
+export type Action = { screen?: string; doing: string; setWake?: string; id?: CommandId; url?: string; index?: number; question?: string; comms?: Comms; pip?: string; query?: string; corner?: Corner; pane?: Pane; side?: 'left' | 'right' };
+
+/** What a half of the split screen can show. */
+export type Pane = 'youtube' | 'feeds' | 'ask' | 'travel' | 'photos' | 'mail' | 'camera';
+
+/** Where "side view" puts the shrunken HUD. */
+export type Corner = 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left';
+
+/** "side view left", "vista lateral arriba a la derecha": which corner was said (bottom right if none). */
+export function cornerIn(raw: string): Corner {
+  const s = ` ${tidy(raw)} `;
+  const left = /\b(?:left|gauche|izquierda|esquerda)\b/.test(s);
+  const top = /\b(?:top|up|upper|haut|arriba|superior|cima|alto)\b/.test(s);
+  return `${top ? 'top' : 'bottom'}-${left ? 'left' : 'right'}` as Corner;
+}
 
 /** What is on screen right now, so short words like "pause" or "next" go to the right place. */
-export type Context = { youtube?: boolean };
+export type Context = { youtube?: boolean; recording?: boolean };
 
 /** How to reach someone: a phone call, FaceTime, Apple Messages (SMS/iMessage) or WhatsApp. */
 export type Via = 'phone' | 'facetime' | 'sms' | 'whatsapp';
@@ -29,7 +43,8 @@ export type CommandId =
   | 'clear' | 'refreshFeeds' | 'feeds' | 'travel' | 'social' | 'video'
   | 'music' | 'mail' | 'messages' | 'ask' | 'apps' | 'settings' | 'photosApp' | 'photos' | 'openApp' | 'feedPlay' | 'feedNext' | 'feedPrev' | 'feedClose'
   | 'feedSeen' | 'feedLike' | 'feedLater' | 'feedUnmark' | 'feedMore' | 'feedLess' | 'call' | 'text'
-  | 'ytPlay' | 'ytPause' | 'ytResume' | 'ytNext' | 'ytPrev' | 'ytClose' | 'ytBigger' | 'ytSmaller';
+  | 'ytPlay' | 'ytPause' | 'ytResume' | 'ytNext' | 'ytPrev' | 'ytClose' | 'ytBigger' | 'ytSmaller'
+  | 'camera' | 'camPhoto' | 'camRecord' | 'camStop' | 'sideView' | 'fullView' | 'split' | 'splitSet';
 
 export type Aliases = Record<string, string[]>;
 
@@ -80,6 +95,51 @@ const RULES: Rule[] = [
     fr: 'reglages?|parametres?|configuration|apprendre|entrainement',
     es: 'ajustes|configuracion|configurar|ensenar|entrenar|entrenamiento',
     pt: 'ajustes|configuracoes|configurar|ensinar|treinar|treino',
+  } },
+  // The iPhone's camera. Before "photos" and "video", which share words with these.
+  { id: 'camStop', screen: '12-camera', doing: 'doCamStop', words: {
+    en: '(?:stop|end|finish) (?:the )?(?:video )?(?:recording|filming)|(?:end|finish) (?:the )?video|stop (?:the )?camera|stop video recording',
+    fr: '(?:arrete[rz]?|stop|termine[rz]?) (?:l |la )?(?:enregistrement|tournage)|(?:arrete[rz]?|stop) de filmer|termine[rz]? la video',
+    es: '(?:para[r]?|deten(?:er)?|termina[r]?) (?:de )?grabar|(?:para[r]?|deten(?:er)?|termina[r]?) (?:la )?grabacion|termina[r]? (?:el )?video',
+    pt: '(?:para[r]?|termina[r]?) (?:de )?gravar|(?:para[r]?|termina[r]?) (?:a )?gravacao|termina[r]? (?:o )?video',
+  } },
+  { id: 'camPhoto', screen: '12-camera', doing: 'doCamPhoto', words: {
+    en: '(?:take|snap|grab|shoot) (?:a |the |another |one )?(?:photo|picture|pic|snap|shot|snapshot)|photo now|say cheese|capture (?:a |the )?(?:photo|picture|this)',
+    fr: '(?:prends?|prenez|prendre|fais|faire) (?:une |la |encore une )?photo|photographie[rz]?|clic clac',
+    es: '(?:toma|tomar|saca|sacar|haz|hacer) (?:una |la |otra )?foto|fotografia[r]?',
+    pt: '(?:tira|tirar|tire|bate|bater) (?:uma |a |outra )?foto|fotografa[r]?',
+  } },
+  { id: 'camRecord', screen: '12-camera', doing: 'doCamVideo', words: {
+    en: '(?:start|begin) (?:a |the )?(?:video|recording|filming|camera video)|(?:start |begin )?(?:record|film|shoot)(?:ing)? (?:a |the )?video|(?:start |begin )?(?:recording|filming)(?: this| now)?|record (?:this|now)|film (?:this|it|now)',
+    fr: '(?:lance[rz]?|commence[rz]?|demarre[rz]?) (?:une |la |l )?(?:video|enregistrement)|filme[rz]?(?: ca)?|enregistre[rz]? (?:une )?video',
+    es: '(?:empieza|comienza|inicia)(?:r)? (?:a )?(?:grabar|(?:un |el )?video)|graba(?:r)? (?:un )?video|graba(?:r)?(?: esto)?|filma(?:r)?(?: esto)?',
+    pt: '(?:comeca[r]?|inicia[r]?) (?:a )?(?:gravar|(?:um |o )?video)|grava[r]? (?:um )?video|grava[r]?(?: isso)?|filma[r]?(?: isso)?',
+  } },
+  // Two things side by side.
+  { id: 'split', screen: '13-split', doing: 'doSplit', words: {
+    en: 'split(?: the)? (?:screen|view)|split|two screens|dual (?:screen|view)|side by side|multi ?screen|multiple screens',
+    fr: 'ecran (?:partage|divise|scinde)|(?:deux|2) ecrans|cote a cote|multi ?ecran',
+    es: 'pantalla (?:dividida|partida)|(?:dos|2) pantallas|lado a lado|multi ?pantalla',
+    pt: 'tela (?:dividida|partida)|(?:duas|2) telas|lado a lado|multi ?tela',
+  } },
+  // The whole HUD shrinks into a corner of the glasses, or fills them again.
+  { id: 'sideView', screen: '', doing: 'doSideView', words: {
+    en: 'side ?view(?: (?:on the )?(?:left|right|top|bottom))*|(?:make|go|put) (?:it |everything |yo banana )?(?:small|smaller|to the (?:side|corner))|corner view|small view|mini view',
+    fr: 'vue (?:de|sur le) cote|vue laterale|petite vue|mode cote|(?:mets|passe)[rz]? (?:tout |la vue )?(?:en petit|sur le cote|dans le coin)',
+    es: 'vista lateral|vista (?:pequena|chica)|vista de lado|(?:pon|pasa) (?:todo |la vista )?(?:pequeno|al lado|en la esquina)',
+    pt: 'vista lateral|vista pequena|visao lateral|(?:coloca|passa)[r]? (?:tudo |a vista )?(?:pequeno|de lado|no canto)',
+  } },
+  { id: 'fullView', screen: '', doing: 'doFullView', words: {
+    en: 'full ?view|full screen view|(?:make|go|put) (?:it |everything |yo banana )?(?:full|big|bigger) (?:again|view)|normal view|whole view',
+    fr: 'vue complete|vue normale|plein ecran|(?:remets|repasse)[rz]? (?:tout )?en grand',
+    es: 'vista completa|vista normal|pantalla completa',
+    pt: 'vista completa|vista normal|tela cheia|tela inteira',
+  } },
+  { id: 'camera', screen: '12-camera', doing: 'doCamera', words: {
+    en: '(?:open |show |start |turn on )?(?:the )?camera(?! roll)|viewfinder|what i see|live view',
+    fr: '(?:ouvre[rz]? |montre[rz]? |allume[rz]? )?(?:la )?camera|appareil photo',
+    es: '(?:abre |muestra |enciende |activa )?(?:la )?camara',
+    pt: '(?:abre |mostra |liga |ativa )?(?:a )?camera(?! do rolo)',
   } },
   // My Feeds statuses, the same ones the My Feeds app uses. Before "close"/"clear" and "play" ("watch it later").
   { id: 'feedUnmark', screen: '07-my-feeds', doing: 'doFeedUnmark', words: {
@@ -589,6 +649,28 @@ const YT_CONTROLS: { id: CommandId; doing: keyof Strings; words: Record<Lang, st
   } },
 ];
 
+const PANE_WORDS: [Pane, RegExp][] = [
+  ['youtube', /\b(?:you ?tube|videos?)\b/],
+  ['feeds', /\b(?:my feeds?|feeds?|flux|actus?|actualites|noticias|news)\b/],
+  ['ask', /\b(?:ask ai|ai|a i|ia|chat|assistant)\b/],
+  ['travel', /\b(?:travel ?one|travel|trips?|voyages?|viajes?|viage[mn]s?)\b/],
+  ['photos', /\b(?:photos?|pictures?|fotos?|images?|imagens|galle?ry|galerie|galeria)\b/],
+  ['mail', /\b(?:e ?mails?|mails?|gmail|courriels?|correos?)\b/],
+  ['camera', /\b(?:camera|camara)\b/],
+];
+
+/** "put YouTube on the left", "Ask AI on the right", "feeds à droite": fills one half of the split screen. */
+function splitCommand(raw: string, t: Strings): Action | null {
+  const s = ` ${tidy(raw)} `;
+  if (s.trim().split(' ').length > 8) return null;
+  const left = /\b(?:left|gauche|izquierda|esquerda)\b/.test(s);
+  const right = /\b(?:right|droite|derecha|direita)\b/.test(s);
+  if (left === right) return null;
+  const hit = PANE_WORDS.find(([, re]) => re.test(s));
+  if (!hit) return null;
+  return { id: 'splitSet', screen: '13-split', pane: hit[0], side: left ? 'left' : 'right', doing: t.doSplit };
+}
+
 /** "pause", "next", "bigger", "close": only while YouTube is on screen. */
 function youtubeControl(raw: string, lang: Lang, t: Strings): Action | null {
   const said = tidy(raw).replace(/^(?:please|por favor|stp)\s+|\s+(?:please|por favor|stp)$/g, '');
@@ -605,11 +687,18 @@ const words = (raw: string) => tidy(raw).split(' ').filter(Boolean).length;
 
 /** Maps a command (the words after the wake phrase) to an action, or null if not understood. */
 export function parseCommand(raw: string, lang: Lang, t: Strings, aliases: Aliases = {}, ctx: Context = {}): Action | null {
+  // While a video is recording, a short "stop" / "stop video" / "cut" ends it.
+  if (ctx.recording && /^(?:please )?(?:stop|cut|end|finish|done|arrete[rz]?|stop|coupe[rz]?|para[r]?|deten|corta[r]?|termina[r]?)(?: (?:it|the video|video|recording|la video|el video|o video|a gravacao))?(?: please)?$/.test(tidy(raw))) {
+    return { id: 'camStop', screen: '12-camera', doing: t.doCamStop };
+  }
   // While a YouTube video is on screen, "pause", "next" or "close" control it.
   if (ctx.youtube) {
     const ctl = youtubeControl(raw, lang, t);
     if (ctl) return ctl;
   }
+  // "YouTube on the left": one half of the split screen.
+  const half = splitCommand(raw, t);
+  if (half) return half;
   const lead = askLead(raw, lang);
   if (lead !== null) return { id: 'ask', screen: '09-ask-ai', doing: t.doAsk, question: lead || undefined };
   // "play lofi music on YouTube": plays inside Yo Banana.
@@ -634,6 +723,7 @@ export function parseCommand(raw: string, lang: Lang, t: Strings, aliases: Alias
   }
   const action: Action = { id: r.id, screen: r.screen, doing: t[r.doing] as string };
   if (r.id === 'feedPlay') action.index = ordinalIn(raw);
+  if (r.id === 'sideView') action.corner = cornerIn(raw);
   if (r.id === 'ask' && words(raw) >= 2) action.question = raw.trim();
   return action;
 }
