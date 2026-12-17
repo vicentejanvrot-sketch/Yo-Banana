@@ -17,6 +17,7 @@ import { AskProvider, useAsk } from './src/ask/Ask';
 import { reach } from './src/voice/reach';
 import { YouTubeProvider, useYouTube } from './src/youtube/YouTube';
 import type { Action, Corner, Pane } from './src/voice/commands';
+import { setCompassShown } from './src/components/compassShown';
 import { CameraProvider, CameraLayer, useCamera, type CamSlot } from './src/camera/Camera';
 import { PhoneRemote, type RemoteKey } from './src/components/PhoneRemote';
 import { SplitView, type SplitPanes } from './src/screens/Split';
@@ -112,6 +113,10 @@ function Hud() {
   const [side, setSide] = useState<Corner | null>(null);
   // "split screen": two things side by side.
   const [split, setSplit] = useState<SplitPanes>({ left: 'youtube', right: 'feeds' });
+  // "full camera": the camera fills the whole view, everything else on top.
+  const [camFull, setCamFull] = useState(false);
+  // The camera also fills the view by itself while a photo is being taken.
+  const [snapping, setSnapping] = useState(false);
 
   useEffect(() => {
     setShowLabel(true);
@@ -154,9 +159,16 @@ function Hud() {
   }), [yt]);
   const onAction = (a: Action): void | string | Promise<string | void> => {
     // The phone's camera: photos and videos go to the phone's Photos.
-    if (a.id === 'camPhoto' && cam) { goTo(CAM_SCREEN); return cam.takePhoto(); }
+    if (a.id === 'camPhoto' && cam) { goTo(CAM_SCREEN); return snap(); }
     if (a.id === 'camRecord' && cam) { goTo(CAM_SCREEN); return cam.startVideo(); }
     if (a.id === 'camStop' && cam) return cam.stopVideo();
+    if (a.id === 'camFull') { setCamFull(true); goTo(CAM_SCREEN); return; }
+    if (a.id === 'camSmall') { setCamFull(false); goTo(CAM_SCREEN); return; }
+    if (a.id === 'camZoomIn' && cam) { cam.zoomBy(0.1); goTo(CAM_SCREEN); return; }
+    if (a.id === 'camZoomOut' && cam) { cam.zoomBy(-0.1); goTo(CAM_SCREEN); return; }
+    // The compass strip at the top is hidden until asked for.
+    if (a.id === 'compassOn') { setCompassShown(true); return; }
+    if (a.id === 'compassOff') { setCompassShown(false); return; }
     // Side view / full view: the whole HUD shrinks into a corner, or fills the glasses again.
     if (a.id === 'sideView') { setSide(a.corner ?? 'bottom-right'); return; }
     if (a.id === 'fullView') { setSide(null); return; }
@@ -234,9 +246,21 @@ function Hud() {
     if (i >= 0) setIndex(i);
   }, []);
 
+  // A photo fills the view while it's taken, then the camera goes back to its box.
+  const snap = async () => {
+    const c = camRef.current;
+    if (!c) return;
+    setSnapping(true);
+    try {
+      return await c.takePhoto();
+    } finally {
+      setTimeout(() => setSnapping(false), 1500);
+    }
+  };
+
   const onKey = (k: RemoteKey) => {
     const c = camRef.current;
-    if (k === 'photo' && c) { goTo(CAM_SCREEN); c.takePhoto(); }
+    if (k === 'photo' && c) { goTo(CAM_SCREEN); snap(); }
     if (k === 'video' && c) { goTo(CAM_SCREEN); c.startVideo(); }
     if (k === 'stop' && c) c.stopVideo();
     if (k === 'camera') goTo(CAM_SCREEN);
@@ -249,8 +273,10 @@ function Hud() {
 
   // Which part of the HUD the camera fills: big on the camera screen, a half of
   // the split screen, or the corner while a video keeps recording elsewhere.
+  // Full while you said "full camera", while a photo is taken, and while a video records.
+  const camWhole = camFull || snapping || !!cam?.state.recording;
   const camSlot: CamSlot =
-    screen.id === CAM_SCREEN ? 'big' :
+    screen.id === CAM_SCREEN ? (camWhole ? 'full' : 'big') :
     screen.id === SPLIT_SCREEN && split.left === 'camera' ? 'left' :
     screen.id === SPLIT_SCREEN && split.right === 'camera' ? 'right' :
     'corner';
@@ -267,20 +293,25 @@ function Hud() {
   const hud = (
     <View style={{ width: SCREEN.w, height: SCREEN.h, backgroundColor: C.bg, overflow: 'hidden' }}>
       <View style={[{ width: SCREEN.w, height: SCREEN.h, backgroundColor: C.bg, overflow: 'hidden' }, sideStyle as any]}>
-        {screen.id === SPLIT_SCREEN ? <SplitView panes={split} /> : screen.render()}
-        <CameraLayer slot={camSlot} />
-        <View pointerEvents="none" style={{ position: 'absolute', bottom: 40, left: 0, right: screen.panel ? 620 : 0, alignItems: 'center' }}>
+        {/* Full camera: drawn first, so the clock, map and the rest sit on top of the picture. */}
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, zIndex: camSlot === 'full' ? 0 : 2 }}>
+          <CameraLayer slot={camSlot} />
+        </View>
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, zIndex: 1 }}>
+          {screen.id === SPLIT_SCREEN ? <SplitView panes={split} /> : screen.render()}
+        </View>
+        <View pointerEvents="none" style={{ zIndex: 3, position: 'absolute', bottom: 40, left: 0, right: screen.panel ? 620 : 0, alignItems: 'center' }}>
           <VoiceBar />
         </View>
         {pipTip ? (
-          <View pointerEvents="none" style={{ position: 'absolute', top: 360, left: 360, right: 360, alignItems: 'center' }}>
+          <View pointerEvents="none" style={{ zIndex: 3, position: 'absolute', top: 360, left: 360, right: 360, alignItems: 'center' }}>
             <View style={{ borderTopWidth: 2, borderTopColor: C.accent, paddingHorizontal: 40, paddingVertical: 28, backgroundColor: 'rgba(0,0,0,0.85)' }}>
               <HText style={{ fontSize: 34, lineHeight: 46, textAlign: 'center' }}>{pipTip}</HText>
             </View>
           </View>
         ) : null}
         {showLabel && (
-          <View style={{ position: 'absolute', top: 120, left: 0, right: 0, alignItems: 'center' }}>
+          <View style={{ zIndex: 3, position: 'absolute', top: 120, left: 0, right: 0, alignItems: 'center' }}>
             <HText mono style={{ color: C.muted, fontSize: T.tiny, letterSpacing: 2 }}>
               {screen.title.toUpperCase()}
             </HText>

@@ -44,7 +44,7 @@ export type CommandId =
   | 'music' | 'mail' | 'messages' | 'ask' | 'apps' | 'settings' | 'photosApp' | 'photos' | 'openApp' | 'feedPlay' | 'feedNext' | 'feedPrev' | 'feedClose'
   | 'feedSeen' | 'feedLike' | 'feedLater' | 'feedUnmark' | 'feedMore' | 'feedLess' | 'call' | 'text'
   | 'ytPlay' | 'ytPause' | 'ytResume' | 'ytNext' | 'ytPrev' | 'ytClose' | 'ytBigger' | 'ytSmaller'
-  | 'camera' | 'camPhoto' | 'camRecord' | 'camStop' | 'sideView' | 'fullView' | 'split' | 'splitSet';
+  | 'camera' | 'camPhoto' | 'camRecord' | 'camStop' | 'camFull' | 'camSmall' | 'camZoomIn' | 'camZoomOut' | 'compassOn' | 'compassOff' | 'sideView' | 'fullView' | 'split' | 'splitSet';
 
 export type Aliases = Record<string, string[]>;
 
@@ -114,6 +114,44 @@ const RULES: Rule[] = [
     fr: '(?:lance[rz]?|commence[rz]?|demarre[rz]?) (?:une |la |l )?(?:video|enregistrement)|filme[rz]?(?: ca)?|enregistre[rz]? (?:une )?video',
     es: '(?:empieza|comienza|inicia)(?:r)? (?:a )?(?:grabar|(?:un |el )?video)|graba(?:r)? (?:un )?video|graba(?:r)?(?: esto)?|filma(?:r)?(?: esto)?',
     pt: '(?:comeca[r]?|inicia[r]?) (?:a )?(?:gravar|(?:um |o )?video)|grava[r]? (?:um )?video|grava[r]?(?: isso)?|filma[r]?(?: isso)?',
+  } },
+  // The camera filling the whole view (everything else on top), or back to its box.
+  { id: 'camSmall', screen: '12-camera', doing: 'doCamSmall', words: {
+    en: '(?:make (?:the )?)?camera (?:small|smaller|normal|box)|small(?:er)? camera|camera back|shrink (?:the )?camera|exit full camera',
+    fr: '(?:mets |remets )?(?:la )?camera (?:en )?petit(?:e)?|petite camera|reduis la camera',
+    es: '(?:pon )?(?:la )?camara (?:pequena|chica|normal)|camara pequena|achica la camara',
+    pt: '(?:deixa |coloca )?(?:a )?camera (?:pequena|normal)|camera pequena|diminui a camera',
+  } },
+  { id: 'camFull', screen: '12-camera', doing: 'doCamFull', words: {
+    en: '(?:make (?:the )?)?camera (?:full|big|bigger|full ?screen|everywhere)(?: screen)?|full(?: screen)? camera|big camera|camera fill(?: the)? (?:screen|view)',
+    fr: '(?:mets )?(?:la )?camera (?:en )?(?:plein ecran|grand(?:e)?)|camera plein ecran|grande camera',
+    es: '(?:pon )?(?:la )?camara (?:en )?(?:pantalla completa|grande)|camara completa|camara grande',
+    pt: '(?:deixa |coloca )?(?:a )?camera (?:em )?(?:tela cheia|grande)|camera tela cheia|camera grande',
+  } },
+  { id: 'camZoomOut', screen: '12-camera', doing: 'doZoomOut', words: {
+    en: 'zoom (?:out|back|reset)|(?:reset|no|stop) zoom|wider|less zoom',
+    fr: 'dezoom(?:e[rz]?)?|zoom arriere|moins de zoom|eloigne[rz]?|plus large',
+    es: 'alejar|aleja|zoom (?:menos|fuera)|menos zoom|quita(?:r)? (?:el )?zoom|mas amplio',
+    pt: 'afasta[r]?|zoom (?:menos|fora)|menos zoom|tira[r]? (?:o )?zoom|mais aberto',
+  } },
+  { id: 'camZoomIn', screen: '12-camera', doing: 'doZoomIn', words: {
+    en: 'zoom(?: in)?(?: more| closer)?|(?:get )?closer|magnify|binoculars',
+    fr: 'zoom(?:e[rz]?)?(?: plus)?|rapproche[rz]?|plus pres',
+    es: 'zoom(?: mas)?|acerca(?:r)?|mas cerca|ampliar',
+    pt: 'zoom(?: mais)?|aproxima[r]?|mais perto|ampliar',
+  } },
+  // The compass strip at the top: hidden unless asked for.
+  { id: 'compassOff', screen: '', doing: 'doCompassOff', words: {
+    en: '(?:hide|turn off|close|remove)(?: the)? compass|compass off|no compass',
+    fr: '(?:cache[rz]?|eteins|enleve[rz]?) (?:la )?boussole|sans boussole',
+    es: '(?:oculta|esconde|apaga|quita)(?:r)? (?:la )?brujula|sin brujula',
+    pt: '(?:esconde|oculta|desliga|tira)(?:r)? (?:a )?bussola|sem bussola',
+  } },
+  { id: 'compassOn', screen: '', doing: 'doCompassOn', words: {
+    en: '(?:show|display|turn on|open)(?: me)? (?:the )?compass|compass(?: on| please)?',
+    fr: '(?:montre[rz]?|affiche[rz]?|allume[rz]?) (?:la )?boussole|boussole',
+    es: '(?:muestra|mostrar|enciende|activa)(?:r)? (?:la )?brujula|brujula',
+    pt: '(?:mostra|mostrar|liga|ativa)(?:r)? (?:a )?bussola|bussola',
   } },
   // Two things side by side.
   { id: 'split', screen: '13-split', doing: 'doSplit', words: {
