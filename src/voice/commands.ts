@@ -10,10 +10,24 @@ import { Platform } from 'react-native';
 import type { Lang, Strings } from '../i18n';
 
 /** What to do: show a screen, and/or change the wake phrase ("setWake"). */
-export type Action = { screen?: string; doing: string; setWake?: string; id?: CommandId; url?: string; index?: number; question?: string; comms?: Comms; pip?: string; query?: string; corner?: Corner; pane?: Pane; side?: 'left' | 'right' };
+export type Action = { screen?: string; doing: string; setWake?: string; id?: CommandId; url?: string; index?: number; question?: string; comms?: Comms; pip?: string; query?: string; corner?: Corner; spot?: Spot; pane?: Pane; side?: 'left' | 'right' };
 
 /** What a half of the split screen can show. */
 export type Pane = 'youtube' | 'feeds' | 'ask' | 'travel' | 'photos' | 'mail' | 'camera';
+
+/** Where "move window to …" puts the window. */
+export type Spot = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'center' | 'left' | 'right' | 'top' | 'bottom';
+
+export function spotIn(raw: string): Spot {
+  const s = ` ${tidy(raw)} `;
+  const left = /\b(?:left|gauche|izquierda|esquerda)\b/.test(s);
+  const right = /\b(?:right|droite|derecha|direita)\b/.test(s);
+  const top = /\b(?:top|up|upper|haut|arriba|superior|cima|alto)\b/.test(s);
+  const bottom = /\b(?:bottom|down|lower|bas|abajo|inferior|baixo)\b/.test(s);
+  const v = top ? 'top' : bottom ? 'bottom' : '';
+  const h = left ? 'left' : right ? 'right' : '';
+  return ((v && h) ? `${v}-${h}` : v || h || 'center') as Spot;
+}
 
 /** Where "side view" puts the shrunken HUD. */
 export type Corner = 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left';
@@ -44,7 +58,7 @@ export type CommandId =
   | 'music' | 'mail' | 'messages' | 'ask' | 'apps' | 'settings' | 'photosApp' | 'photos' | 'openApp' | 'feedPlay' | 'feedNext' | 'feedPrev' | 'feedClose'
   | 'feedSeen' | 'feedLike' | 'feedLater' | 'feedUnmark' | 'feedMore' | 'feedLess' | 'call' | 'text'
   | 'ytPlay' | 'ytPause' | 'ytResume' | 'ytNext' | 'ytPrev' | 'ytClose' | 'ytBigger' | 'ytSmaller'
-  | 'camera' | 'camPhoto' | 'camRecord' | 'camStop' | 'camFull' | 'camSmall' | 'camZoomIn' | 'camZoomOut' | 'compassOn' | 'compassOff' | 'sideView' | 'fullView' | 'split' | 'splitSet';
+  | 'camera' | 'camPhoto' | 'camRecord' | 'camStop' | 'camFull' | 'camSmall' | 'camZoomIn' | 'camZoomOut' | 'compassOn' | 'compassOff' | 'winMove' | 'winBigger' | 'winSmaller' | 'winReset' | 'sideView' | 'fullView' | 'split' | 'splitSet';
 
 export type Aliases = Record<string, string[]>;
 
@@ -114,6 +128,31 @@ const RULES: Rule[] = [
     fr: '(?:lance[rz]?|commence[rz]?|demarre[rz]?) (?:une |la |l )?(?:video|enregistrement)|filme[rz]?(?: ca)?|enregistre[rz]? (?:une )?video',
     es: '(?:empieza|comienza|inicia)(?:r)? (?:a )?(?:grabar|(?:un |el )?video)|graba(?:r)? (?:un )?video|graba(?:r)?(?: esto)?|filma(?:r)?(?: esto)?',
     pt: '(?:comeca[r]?|inicia[r]?) (?:a )?(?:gravar|(?:um |o )?video)|grava[r]? (?:um )?video|grava[r]?(?: isso)?|filma[r]?(?: isso)?',
+  } },
+  // Windows (YouTube, camera, panels): moved and resized by voice, or by dragging on the phone.
+  { id: 'winReset', screen: '', doing: 'doWinReset', words: {
+    en: '(?:reset|restore) (?:the )?(?:windows?|layout)|windows? back(?: to normal)?|put (?:the )?windows? back',
+    fr: '(?:reinitialise[rz]?|remets?) (?:les )?fenetres?(?: en place)?',
+    es: '(?:restablece|reinicia|restaura)(?:r)? (?:las )?ventanas?',
+    pt: '(?:redefin(?:e|ir)|restaura[r]?) (?:as )?janelas?',
+  } },
+  { id: 'winMove', screen: '', doing: 'doWinMove', words: {
+    en: '(?:move|put|drag|send|place) (?:the )?(?:window|it|this|that|youtube|video|camera|panel|mail|email|box|screen) (?:to |in |on )?(?:the )?(?:(?:top|bottom|upper|lower)(?: (?:left|right))?|left|right|center|centre|middle)(?: corner| side)?',
+    fr: '(?:deplace[rz]?|mets?|bouge[rz]?) (?:la )?(?:fenetre|video|camera|boite|ca|le panneau) (?:en |a |au |dans le )?(?:(?:haut|bas)(?: a)?(?: (?:gauche|droite))?|gauche|droite|centre|milieu)',
+    es: '(?:mueve|pon|lleva)(?:r)? (?:la )?(?:ventana|camara|video|caja|eso|el panel) (?:a la |al |en el |arriba|abajo)?(?: )?(?:(?:arriba|abajo)(?: a la)?(?: (?:izquierda|derecha))?|izquierda|derecha|centro|medio)?',
+    pt: '(?:move|mova|coloca|leva)(?:r)? (?:a )?(?:janela|camera|video|caixa|isso|o painel) (?:para |pra |no |na )?(?:(?:cima|baixo|alto)(?: a| na)?(?: (?:esquerda|direita))?|esquerda|direita|centro|meio)',
+  } },
+  { id: 'winBigger', screen: '', doing: 'doWinBigger', words: {
+    en: '(?:make )?(?:the )?window (?:bigger|larger|grow)|bigger window|grow (?:the )?window',
+    fr: '(?:agrandi[rs]?|grossi[rs]?) (?:la )?fenetre|fenetre plus grande',
+    es: '(?:agranda|amplia)(?:r)? (?:la )?ventana|ventana mas grande',
+    pt: '(?:aumenta|amplia)(?:r)? (?:a )?janela|janela maior',
+  } },
+  { id: 'winSmaller', screen: '', doing: 'doWinSmaller', words: {
+    en: '(?:make )?(?:the )?window (?:smaller|shrink)|smaller window|shrink (?:the )?window',
+    fr: '(?:reduis|retreci[rs]?) (?:la )?fenetre|fenetre plus petite',
+    es: '(?:achica|reduce)(?:r)? (?:la )?ventana|ventana mas pequena',
+    pt: '(?:diminui|reduz)(?:ir)? (?:a )?janela|janela menor',
   } },
   // The camera filling the whole view (everything else on top), or back to its box.
   { id: 'camSmall', screen: '12-camera', doing: 'doCamSmall', words: {
@@ -701,6 +740,8 @@ const PANE_WORDS: [Pane, RegExp][] = [
 function splitCommand(raw: string, t: Strings): Action | null {
   const s = ` ${tidy(raw)} `;
   if (s.trim().split(' ').length > 8) return null;
+  // "move YouTube to the bottom right" moves the window, it doesn't fill a half.
+  if (/^ (?:move|drag|put it|deplace|bouge|mueve|lleva|move|mova|leva)\b/.test(s) || /\b(?:top|bottom|upper|lower|corner|haut|bas|coin|arriba|abajo|esquina|cima|baixo|canto)\b/.test(s)) return null;
   const left = /\b(?:left|gauche|izquierda|esquerda)\b/.test(s);
   const right = /\b(?:right|droite|derecha|direita)\b/.test(s);
   if (left === right) return null;
@@ -762,6 +803,7 @@ export function parseCommand(raw: string, lang: Lang, t: Strings, aliases: Alias
   const action: Action = { id: r.id, screen: r.screen, doing: t[r.doing] as string };
   if (r.id === 'feedPlay') action.index = ordinalIn(raw);
   if (r.id === 'sideView') action.corner = cornerIn(raw);
+  if (r.id === 'winMove') action.spot = spotIn(raw);
   if (r.id === 'ask' && words(raw) >= 2) action.question = raw.trim();
   return action;
 }

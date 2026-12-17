@@ -4,6 +4,7 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import { C, T } from '../theme';
 import { HText, SayHint } from '../components/Primitives';
 import { useSettings } from '../settings/Settings';
+import { Movable } from '../components/Movable';
 
 /**
  * The iPhone's camera, by voice: "take a photo", "start video", "stop video".
@@ -217,6 +218,8 @@ export function CameraLayer({ slot }: { slot: CamSlot }) {
 
   return (
     <View pointerEvents="none" style={{ position: 'absolute', ...place, alignItems: 'flex-end' }}>
+      <Movable id="camera" anchor={{ right: 50, top: 150 }} fixed={!big}>
+      <View style={{ alignItems: 'flex-end' }}>
       <View style={{ width: w + edge * 4, height: h + edge * 4, borderWidth: edge, borderColor: state.recording ? C.alert : C.rule, overflow: 'hidden', backgroundColor: '#000' }}>
         <LiveView width={w} height={h} edge={edge} />
         {/* Full: darker bands behind the clock and the bottom row, so the text stays readable over the picture. */}
@@ -234,6 +237,8 @@ export function CameraLayer({ slot }: { slot: CamSlot }) {
         ) : null}
       </View>
       {slot !== 'corner' && !full ? <SayHint style={{ marginTop: 14, color: C.muted }}>{t.camHint}</SayHint> : null}
+      </View>
+      </Movable>
     </View>
   );
 }
