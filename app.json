@@ -2,8 +2,8 @@
   "expo": {
     "name": "Yo Banana",
     "slug": "yo-banana",
-    "version": "0.4.0",
-    "orientation": "landscape",
+    "version": "0.5.0",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#000000",
@@ -19,7 +19,8 @@
         "UIViewControllerBasedStatusBarAppearance": false,
         "ITSAppUsesNonExemptEncryption": false,
         "NSPhotoLibraryUsageDescription": "Yo Banana shows your latest photos and videos in a side panel when you ask.",
-        "NSPhotoLibraryAddUsageDescription": "Yo Banana doesn't save to your photos. This is required by a voice add-on the app includes."
+        "NSPhotoLibraryAddUsageDescription": "Yo Banana saves the photos and videos you take by voice to your Photos.",
+        "NSCameraUsageDescription": "Yo Banana takes photos and videos when you say “take a photo” or “start video”, and shows the camera on your glasses."
       }
     },
     "android": {
@@ -32,7 +33,8 @@
         "RECORD_AUDIO",
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
-        "ACTIVITY_RECOGNITION"
+        "ACTIVITY_RECOGNITION",
+        "CAMERA"
       ]
     },
     "web": {
@@ -86,7 +88,7 @@
         "expo-media-library",
         {
           "photosPermission": "Yo Banana shows your latest photos and videos in a side panel when you ask.",
-          "savePhotosPermission": "Yo Banana doesn't save to your photos. This is required by a voice add-on the app includes.",
+          "savePhotosPermission": "Yo Banana saves the photos and videos you take by voice to your Photos.",
           "isAccessMediaLocationEnabled": false
         }
       ],
@@ -95,7 +97,16 @@
         {
           "contactsPermission": "Yo Banana looks up the person you name when you say “call …” or “text …”."
         }
-      ]
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Yo Banana takes photos and videos when you say “take a photo” or “start video”, and shows the camera on your glasses.",
+          "microphonePermission": "Yo Banana listens for your voice commands and records sound with your videos.",
+          "recordAudioAndroid": true
+        }
+      ],
+      "./plugins/withGlassesScreen"
     ],
     "extra": {
       "eas": {

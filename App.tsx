@@ -16,12 +16,17 @@ import { AccountsProvider, useAccounts } from './src/accounts/Accounts';
 import { AskProvider, useAsk } from './src/ask/Ask';
 import { reach } from './src/voice/reach';
 import { YouTubeProvider, useYouTube } from './src/youtube/YouTube';
-import type { Action } from './src/voice/commands';
+import type { Action, Corner, Pane } from './src/voice/commands';
+import { CameraProvider, CameraLayer, useCamera, type CamSlot } from './src/camera/Camera';
+import { PhoneRemote, type RemoteKey } from './src/components/PhoneRemote';
+import { SplitView, type SplitPanes } from './src/screens/Split';
+import { GlassesHost, glassesSupported, useGlasses } from './modules/glasses-display';
 
 /**
- * Yo Banana. The whole app is one 1920x1080 HUD canvas, scaled to fit the
- * phone. With the glasses plugged in, iOS mirrors the phone screen, so this
- * canvas is exactly what you see through the lenses.
+ * Yo Banana. The whole app is one 1920x1080 HUD canvas. With the glasses
+ * plugged in (new builds), the canvas goes onto the glasses as their own
+ * screen and the phone stays upright as a remote. Without them, or on older
+ * builds where iOS mirrors the phone, the canvas is scaled to fit the phone.
  *
  * Say "Yo Banana, <command>" to switch screens (see src/voice/commands.ts).
  * Tap anywhere for the next screen, long-press to go back to Home
@@ -83,7 +88,9 @@ export default function App() {
       <AccountsProvider>
         <AskProvider>
           <YouTubeProvider>
-            <Hud />
+            <CameraProvider>
+              <Hud />
+            </CameraProvider>
           </YouTubeProvider>
         </AskProvider>
       </AccountsProvider>
@@ -93,14 +100,18 @@ export default function App() {
 
 function Hud() {
   useKeepAwake();
-  useEffect(() => {
-    if (Platform.OS !== 'web') ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {});
-  }, []);
+  const glasses = useGlasses();
+  // Glasses plugged in and the app knows how to give them their own screen.
+  const onGlasses = glassesSupported && glasses.connected;
 
   const { width, height } = useWindowDimensions();
   const scale = Math.min(width / SCREEN.w, height / SCREEN.h);
   const [index, setIndex] = useState(0);
   const [showLabel, setShowLabel] = useState(true);
+  // "side view": the whole HUD shrinks into a corner of the glasses.
+  const [side, setSide] = useState<Corner | null>(null);
+  // "split screen": two things side by side.
+  const [split, setSplit] = useState<SplitPanes>({ left: 'youtube', right: 'feeds' });
 
   useEffect(() => {
     setShowLabel(true);
@@ -114,20 +125,54 @@ function Hud() {
   // First launch: show Settings so the language and wake phrase can be chosen.
   useEffect(() => { if (loaded && !settings.setupDone) setSettingsOpen(true); }, [loaded]);
 
+  // With the glasses on their own screen, the phone stays upright as a remote.
+  // Without them (or in Settings), the phone shows the HUD sideways as before.
+  const remote = onGlasses && !settingsOpen;
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const lock = remote ? ScreenOrientation.OrientationLock.PORTRAIT_UP : ScreenOrientation.OrientationLock.LANDSCAPE;
+    ScreenOrientation.lockAsync(lock).catch(() => {});
+  }, [remote]);
+
   const accounts = useAccounts();
   const asker = useAsk();
+  const cam = useCamera();
+  const camRef = React.useRef(cam);
+  camRef.current = cam;
   // Tip shown before a video app opens: how to keep it floating over Yo Banana (Picture in Picture).
   const [pipTip, setPipTip] = useState<string | undefined>();
   const pipTimer = React.useRef<any>(null);
   const yt = useYouTube();
   const YT_SCREEN = '05-youtube-corner';
+  const CAM_SCREEN = '12-camera';
+  const SPLIT_SCREEN = '13-split';
   const indexRef = React.useRef(index);
   indexRef.current = index;
-  const voiceContext = React.useCallback(() => ({ youtube: SCREENS[indexRef.current]?.id === YT_SCREEN && yt?.state.mode !== 'idle' }), [yt]);
+  const voiceContext = React.useCallback(() => ({
+    youtube: (SCREENS[indexRef.current]?.id === YT_SCREEN || SCREENS[indexRef.current]?.id === SPLIT_SCREEN) && yt?.state.mode !== 'idle',
+    recording: !!camRef.current?.state.recording,
+  }), [yt]);
   const onAction = (a: Action): void | string | Promise<string | void> => {
+    // The phone's camera: photos and videos go to the phone's Photos.
+    if (a.id === 'camPhoto' && cam) { goTo(CAM_SCREEN); return cam.takePhoto(); }
+    if (a.id === 'camRecord' && cam) { goTo(CAM_SCREEN); return cam.startVideo(); }
+    if (a.id === 'camStop' && cam) return cam.stopVideo();
+    // Side view / full view: the whole HUD shrinks into a corner, or fills the glasses again.
+    if (a.id === 'sideView') { setSide(a.corner ?? 'bottom-right'); return; }
+    if (a.id === 'fullView') { setSide(null); return; }
+    // "YouTube on the left": fills one half of the split screen.
+    if (a.id === 'splitSet' && a.pane && a.side) {
+      const pane = a.pane, half = a.side;
+      setSplit(sp => {
+        const other = half === 'left' ? 'right' : 'left';
+        // Asking for what's already on the other side swaps the two.
+        return sp[other] === pane ? { ...sp, [half]: pane, [other]: sp[half] } : { ...sp, [half]: pane };
+      });
+    }
     // YouTube plays inside Yo Banana, in a box on the HUD (never the YouTube app).
     if (a.id === 'ytPlay' && a.query && yt) {
-      goTo(YT_SCREEN);
+      const onSplit = SCREENS[indexRef.current]?.id === SPLIT_SCREEN && (split.left === 'youtube' || split.right === 'youtube');
+      if (!onSplit) goTo(YT_SCREEN);
       const q = a.query;
       return yt.play(q).then(title => (title ? t.doYtPlaying(title) : t.ytNotFound(q)));
     }
@@ -173,7 +218,13 @@ function Hud() {
     if (a.id === 'clear') accounts?.closeFeed();
     // "Yo Banana, ask …": send the question to the AI; the answer shows on the Ask AI panel.
     if (a.id === 'ask' && a.question) asker.ask(a.question);
-    if (a.screen) goTo(a.screen);
+    if (a.screen) {
+      // Already on the split screen with that thing in one half: stay there.
+      const here = SCREENS[indexRef.current]?.id;
+      const pane = PANE_OF_SCREEN[a.screen];
+      if (here === SPLIT_SCREEN && pane && (split.left === pane || split.right === pane) && a.id !== 'split') return;
+      goTo(a.screen);
+    }
   };
 
   const goTo = React.useCallback((id: string) => {
@@ -183,25 +234,41 @@ function Hud() {
     if (i >= 0) setIndex(i);
   }, []);
 
-  return (
-    <LiveProvider>
-    <VoiceProvider onAction={onAction} paused={settingsOpen} context={voiceContext}>
-    {settingsOpen ? (
-      <View style={{ flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
-        <StatusBar hidden style="light" />
-        <View style={{ width: SCREEN.w, height: SCREEN.h, transform: [{ scale }] }}>
-          <SettingsScreen onClose={() => { setSettingsOpen(false); setIndex(0); }} />
-        </View>
-      </View>
-    ) : (
-    <Pressable
-      style={{ flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}
-      onPress={() => setIndex(i => (i + 1) % SCREENS.length)}
-      onLongPress={() => (index === 0 ? setSettingsOpen(true) : setIndex(0))}
-    >
-      <StatusBar hidden style="light" />
-      <View style={{ width: SCREEN.w, height: SCREEN.h, transform: [{ scale }] }}>
-        {screen.render()}
+  const onKey = (k: RemoteKey) => {
+    const c = camRef.current;
+    if (k === 'photo' && c) { goTo(CAM_SCREEN); c.takePhoto(); }
+    if (k === 'video' && c) { goTo(CAM_SCREEN); c.startVideo(); }
+    if (k === 'stop' && c) c.stopVideo();
+    if (k === 'camera') goTo(CAM_SCREEN);
+    if (k === 'next') setIndex(i => (i + 1) % SCREENS.length);
+    if (k === 'home') setIndex(0);
+    if (k === 'side') setSide('bottom-right');
+    if (k === 'full') setSide(null);
+    if (k === 'settings') setSettingsOpen(true);
+  };
+
+  // Which part of the HUD the camera fills: big on the camera screen, a half of
+  // the split screen, or the corner while a video keeps recording elsewhere.
+  const camSlot: CamSlot =
+    screen.id === CAM_SCREEN ? 'big' :
+    screen.id === SPLIT_SCREEN && split.left === 'camera' ? 'left' :
+    screen.id === SPLIT_SCREEN && split.right === 'camera' ? 'right' :
+    'corner';
+
+  // Side view: the HUD at half size, in the corner you asked for, with a thin frame.
+  const sideScale = 0.5;
+  const sideStyle = side ? (() => {
+    const m = 40;
+    const cx = side.endsWith('left') ? m + (SCREEN.w * sideScale) / 2 : SCREEN.w - m - (SCREEN.w * sideScale) / 2;
+    const cy = side.startsWith('top') ? m + (SCREEN.h * sideScale) / 2 : SCREEN.h - m - (SCREEN.h * sideScale) / 2;
+    return { transform: [{ translateX: cx - SCREEN.w / 2 }, { translateY: cy - SCREEN.h / 2 }, { scale: sideScale }], borderWidth: 3 / sideScale, borderColor: C.line };
+  })() : null;
+
+  const hud = (
+    <View style={{ width: SCREEN.w, height: SCREEN.h, backgroundColor: C.bg, overflow: 'hidden' }}>
+      <View style={[{ width: SCREEN.w, height: SCREEN.h, backgroundColor: C.bg, overflow: 'hidden' }, sideStyle as any]}>
+        {screen.id === SPLIT_SCREEN ? <SplitView panes={split} /> : screen.render()}
+        <CameraLayer slot={camSlot} />
         <View pointerEvents="none" style={{ position: 'absolute', bottom: 40, left: 0, right: screen.panel ? 620 : 0, alignItems: 'center' }}>
           <VoiceBar />
         </View>
@@ -220,9 +287,43 @@ function Hud() {
           </View>
         )}
       </View>
-    </Pressable>
-    )}
+    </View>
+  );
+
+  return (
+    <LiveProvider>
+    <VoiceProvider onAction={onAction} paused={settingsOpen} context={voiceContext}>
+      <View style={{ flex: 1, backgroundColor: C.bg }}>
+        <StatusBar hidden style="light" />
+        <Pressable
+          style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
+          disabled={remote || settingsOpen}
+          onPress={() => setIndex(i => (i + 1) % SCREENS.length)}
+          onLongPress={() => (index === 0 ? setSettingsOpen(true) : setIndex(0))}
+        >
+          {/* The HUD. While the glasses have their own screen it is moved onto them, full size. */}
+          <View collapsable={false} style={{ width: SCREEN.w, height: SCREEN.h, transform: [{ scale }] }}>
+            <GlassesHost active={onGlasses} canvasWidth={SCREEN.w} canvasHeight={SCREEN.h} style={{ width: SCREEN.w, height: SCREEN.h }}>
+              {hud}
+            </GlassesHost>
+          </View>
+        </Pressable>
+        {remote ? <PhoneRemote screenTitle={screen.title} side={!!side} onKey={onKey} /> : null}
+        {settingsOpen ? (
+          <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: SCREEN.w, height: SCREEN.h, transform: [{ scale }] }}>
+              <SettingsScreen onClose={() => { setSettingsOpen(false); setIndex(0); }} />
+            </View>
+          </View>
+        ) : null}
+      </View>
     </VoiceProvider>
     </LiveProvider>
   );
 }
+
+/** Screens that are also a half of the split screen. */
+const PANE_OF_SCREEN: Record<string, Pane> = {
+  '05-youtube-corner': 'youtube', '07-my-feeds': 'feeds', '09-ask-ai': 'ask',
+  '06-travel-one': 'travel', '11-photos': 'photos', '08-mail-browser': 'mail', '12-camera': 'camera',
+};

@@ -83,7 +83,9 @@ export function AskProvider({ children }: { children: React.ReactNode }) {
       try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch {}
       const now = new Date();
       const recent = history.current.filter(h => Date.now() - h.at < FOLLOW_UP_MS).slice(-3);
-      const { data, error } = await client('travel').functions.invoke('yo-banana-ask', {
+      // Never stay on "thinking…" forever: after 30 s, say the connection failed.
+      const timeout = new Promise<{ data: any; error: any }>(r => setTimeout(() => r({ data: null, error: { name: 'FunctionsFetchError' } }), 30000));
+      const { data, error } = await Promise.race([timeout, client('travel').functions.invoke('yo-banana-ask', {
         body: {
           question: q,
           lang: live.current.lang,
@@ -91,7 +93,7 @@ export function AskProvider({ children }: { children: React.ReactNode }) {
           where: { ...(where ?? {}), timezone },
           localTime: now.toLocaleString('en-CA', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
         },
-      });
+      })]);
       if (id !== seq.current) return; // a newer question was asked meanwhile
       if (error) {
         const code = await errorCode(error);
