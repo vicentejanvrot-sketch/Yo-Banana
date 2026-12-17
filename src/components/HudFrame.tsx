@@ -11,7 +11,7 @@ type Slots = Partial<Record<'topLeft' | 'topCenter' | 'topRight' | 'bottomLeft' 
 export function HudFrame(s: Slots) {
   const e = SCREEN.edge;
   return (
-    <View style={{ width: SCREEN.w, height: SCREEN.h, backgroundColor: C.bg, overflow: 'hidden' }}>
+    <View style={{ width: SCREEN.w, height: SCREEN.h, overflow: 'hidden' }}>
       {s.topLeft && <View style={{ position: 'absolute', left: e + 14, top: e }}>{s.topLeft}</View>}
       {s.topCenter && <View style={{ position: 'absolute', top: 30, left: 0, right: 0, alignItems: 'center' }}>{s.topCenter}</View>}
       {s.topRight && <View style={{ position: 'absolute', right: e + 4, top: e }}>{s.topRight}</View>}

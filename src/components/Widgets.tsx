@@ -7,6 +7,7 @@ import { Icon } from './Icon';
 import { useLive, toMetres } from '../live/LiveData';
 import { useVoice } from '../voice/Voice';
 import { useSettings } from '../settings/Settings';
+import { useCompassShown } from './compassShown';
 import { AppleMiniMap, appleMapsAvailable } from './AppleMiniMap';
 
 /** Compass point in the user's language (N, NE, … / N, NO, …). */
@@ -51,12 +52,14 @@ export function ClockWeather({ compact = false }: { compact?: boolean }) {
 
 /** Heading ribbon across the top. Heading comes from the phone, not the head. */
 export function CompassStrip({ width = 620 }: { width?: number }) {
+  const shown = useCompassShown();
   const live = useLive();
   const known = live.heading !== undefined;
   const heading = live.heading ?? 0;
   const { t } = useSettings();
   const point = usePoint();
   const labels: Record<number, string> = Object.fromEntries(t.points.map((p, i) => [i * 45, p]));
+  if (!shown) return null;
   const ticks = [];
   for (let d = Math.ceil((heading - 60) / 5) * 5; d <= heading + 60; d += 5) {
     const x = width / 2 + (d - heading) * (width / 120);

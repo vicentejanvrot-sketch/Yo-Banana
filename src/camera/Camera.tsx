@@ -1,5 +1,6 @@
 import React from 'react';
-import { View } from 'react-native';
+import { View, Platform } from 'react-native';
+import * as ScreenOrientation from 'expo-screen-orientation';
 import { C, T } from '../theme';
 import { HText, SayHint } from '../components/Primitives';
 import { useSettings } from '../settings/Settings';
@@ -25,6 +26,8 @@ type CamState = {
   mode: 'picture' | 'video';
   /** Changes on every photo, for the white flash. */
   flash: number;
+  /** 0 = no zoom, 1 = as far as the phone's camera goes. */
+  zoom: number;
 };
 
 type Ctx = {
@@ -32,6 +35,7 @@ type Ctx = {
   takePhoto: () => Promise<string>;
   startVideo: () => Promise<string>;
   stopVideo: () => Promise<string>;
+  zoomBy: (step: number) => void;
   /** Used by the camera box. */
   viewRef: React.RefObject<any>;
   onReady: () => void;
@@ -46,7 +50,7 @@ const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 export function CameraProvider({ children }: { children: React.ReactNode }) {
   const { t } = useSettings();
-  const [state, setState] = React.useState<CamState>({ recording: false, seconds: 0, mode: 'picture', flash: 0 });
+  const [state, setState] = React.useState<CamState>({ recording: false, seconds: 0, mode: 'picture', flash: 0, zoom: 0 });
   const stateRef = React.useRef(state);
   stateRef.current = state;
   const viewRef = React.useRef<any>(null);
@@ -161,14 +165,17 @@ export function CameraProvider({ children }: { children: React.ReactNode }) {
     return job;
   };
 
-  const value: Ctx = { state, takePhoto, startVideo, stopVideo, viewRef, onReady, onUnmount };
+  // Small steps: the zoom range is wide, so 0.1 is already about 2x on most iPhones.
+  const zoomBy = (step: number) => setState(s => ({ ...s, zoom: step < 0 && s.zoom + step < 0.02 ? 0 : Math.max(0, Math.min(0.6, Math.round((s.zoom + step) * 100) / 100)) }));
+
+  const value: Ctx = { state, takePhoto, startVideo, stopVideo, zoomBy, viewRef, onReady, onUnmount };
   return <CamCtx.Provider value={value}>{children}</CamCtx.Provider>;
 }
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 /** Where the camera box goes: the camera screen, a half of the split screen, or the corner. */
-export type CamSlot = 'big' | 'left' | 'right' | 'corner';
+export type CamSlot = 'full' | 'big' | 'left' | 'right' | 'corner';
 
 /**
  * What the camera sees, on the HUD. Big on the camera screen, or in its half
@@ -193,48 +200,64 @@ export function CameraLayer({ slot }: { slot: CamSlot }) {
   if (!cam || !Cam) return null;
   const { state } = cam;
   if (!shown) return null;
+  // Full: the camera fills the whole view and everything else sits on top of it.
+  // Same tree either way, so switching size doesn't restart the camera.
+  const full = slot === 'full';
   const big = slot === 'big';
-  const w = big ? 1120 : slot === 'corner' ? 480 : 820;
-  const h = Math.round(w * 9 / 16);
+  const w = full ? 1920 : big ? 1120 : slot === 'corner' ? 480 : 820;
+  const h = full ? 1080 : Math.round(w * 9 / 16);
+  const edge = full ? 0 : 1.5;
   // Each half of the split screen is 900 wide, 40 from the edge, starting 250 down (under the clock).
   const place =
+    full ? { left: 0, top: 0 } :
     slot === 'left' ? { left: 40 + (900 - w - 6) / 2, top: 250 } :
     slot === 'right' ? { right: 40 + (900 - w - 6) / 2, top: 250 } :
     { right: 50, top: big ? 150 : 130 };
+  const tag = full ? { top: 40, side: 60, font: T.small } : { top: 14, side: 16, font: T.tiny };
 
   return (
     <View pointerEvents="none" style={{ position: 'absolute', ...place, alignItems: 'flex-end' }}>
-      <View style={{ width: w + 6, height: h + 6, borderWidth: 1.5, borderColor: state.recording ? C.alert : C.rule, overflow: 'hidden', backgroundColor: '#000' }}>
-        <LiveView width={w} height={h} />
+      <View style={{ width: w + edge * 4, height: h + edge * 4, borderWidth: edge, borderColor: state.recording ? C.alert : C.rule, overflow: 'hidden', backgroundColor: '#000' }}>
+        <LiveView width={w} height={h} edge={edge} />
+        {/* Full: darker bands behind the clock and the bottom row, so the text stays readable over the picture. */}
+        {full ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 300, backgroundColor: 'rgba(0,0,0,0.35)' }} /> : null}
+        {full ? <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 330, backgroundColor: 'rgba(0,0,0,0.35)' }} /> : null}
         {white ? <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: '#fff', opacity: 0.8 }} /> : null}
         {state.recording ? (
-          <View style={{ position: 'absolute', top: 14, left: 16, flexDirection: 'row', alignItems: 'center' }}>
+          <View style={{ position: 'absolute', top: tag.top, [full ? 'right' : 'left']: tag.side, flexDirection: 'row', alignItems: 'center' }}>
             <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: C.alert, marginRight: 10 }} />
-            <HText mono style={{ color: C.text, fontSize: T.tiny, letterSpacing: 2 }}>{`REC ${mmss(state.seconds)}`}</HText>
+            <HText mono style={{ color: C.text, fontSize: tag.font, letterSpacing: 2 }}>{`REC ${mmss(state.seconds)}`}</HText>
           </View>
         ) : null}
+        {state.zoom > 0 ? (
+          <HText mono style={{ position: 'absolute', top: tag.top + (full ? 40 : 0), right: tag.side, color: C.accent, fontSize: tag.font, letterSpacing: 2 }}>{`ZOOM ${zoomLabel(state.zoom)}`}</HText>
+        ) : null}
       </View>
-      {slot !== 'corner' ? <SayHint style={{ marginTop: 14, color: C.muted }}>{t.camHint}</SayHint> : null}
+      {slot !== 'corner' && !full ? <SayHint style={{ marginTop: 14, color: C.muted }}>{t.camHint}</SayHint> : null}
     </View>
   );
 }
+
+/** Rough "2x"-style label for the zoom level. */
+const zoomLabel = (z: number) => `${(1 + z * 10).toFixed(z * 10 % 1 ? 1 : 0)}x`;
 
 /**
  * The live picture. iOS shows only black until Camera is allowed, so this asks
  * as soon as the box appears (not only on the first photo) and starts the
  * camera once it's allowed. If it was refused, it says where to turn it on.
  */
-function LiveView({ width, height }: { width: number; height: number }) {
+function LiveView({ width, height, edge = 1.5 }: { width: number; height: number; edge?: number }) {
   const cam = useCamera();
   const { t } = useSettings();
   const [perm, request] = Cam!.useCameraPermissions();
+  const turn = useUprightTurn();
   React.useEffect(() => {
     if (perm && !perm.granted && perm.canAskAgain) request().catch(() => null);
   }, [perm?.status]);
   if (!cam) return null;
   if (!perm?.granted) {
     return (
-      <View style={{ width, height, margin: 1.5, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width, height, margin: edge, alignItems: 'center', justifyContent: 'center' }}>
         {perm && !perm.canAskAgain ? (
           <HText style={{ color: C.muted, fontSize: T.small, textAlign: 'center', paddingHorizontal: 40 }}>{t.camNoPermission}</HText>
         ) : null}
@@ -242,16 +265,72 @@ function LiveView({ width, height }: { width: number; height: number }) {
     );
   }
   const CameraView = Cam!.CameraView;
+  // Turned with the phone: the picture is rotated so it stays upright whichever
+  // way the phone is held. Held upright, the picture is tall, so it shows
+  // full height with clear (black) space either side.
+  const side = turn === 90 || turn === 270;
+  const vw = side ? height : width;
+  const vh = side ? Math.round((height * height) / width) : height;
   return (
-    <CameraView
-      ref={cam.viewRef}
-      style={{ width, height, margin: 1.5 }}
-      facing="back"
-      mode={cam.state.mode}
-      ratio="16:9"
-      active
-      onCameraReady={cam.onReady}
-      onMountError={() => {}}
-    />
+    <View style={{ width, height, margin: edge, overflow: 'hidden', backgroundColor: '#000' }}>
+      <View style={{ position: 'absolute', left: (width - vw) / 2, top: (height - vh) / 2, width: vw, height: vh, transform: turn ? [{ rotate: `${turn}deg` }] : [] }}>
+        <CameraView
+          ref={cam.viewRef}
+          style={{ width: vw, height: vh }}
+          facing="back"
+          mode={cam.state.mode}
+          ratio="16:9"
+          zoom={cam.state.zoom}
+          active
+          // Photos and videos are saved the right way up, however the phone is held.
+          responsiveOrientationWhenOrientationLocked
+          onResponsiveOrientationChanged={e => setPhoneTurn(e.orientation)}
+          onCameraReady={cam.onReady}
+          onMountError={() => {}}
+        />
+      </View>
+    </View>
   );
+}
+
+/** How far the phone is turned clockwise from upright, in degrees. */
+const PHONE_TURN: Record<string, number> = { portrait: 0, landscapeRight: 90, portraitUpsideDown: 180, landscapeLeft: 270 };
+/** How far the screen layout is turned clockwise from upright, in degrees. */
+const SCREEN_TURN: Record<number, number> = {
+  [ScreenOrientation.Orientation.PORTRAIT_UP]: 0,
+  [ScreenOrientation.Orientation.LANDSCAPE_LEFT]: 90,
+  [ScreenOrientation.Orientation.PORTRAIT_DOWN]: 180,
+  [ScreenOrientation.Orientation.LANDSCAPE_RIGHT]: 270,
+};
+
+let phoneTurn: number | null = null;
+const turnListeners = new Set<() => void>();
+function setPhoneTurn(o: string) {
+  const v = PHONE_TURN[o];
+  if (v === undefined || v === phoneTurn) return; // face up / face down: keep the last one
+  phoneTurn = v;
+  turnListeners.forEach(l => l());
+}
+
+/** Degrees to turn the picture so it's upright: how far the phone is turned past the screen layout. */
+function useUprightTurn() {
+  const phone = React.useSyncExternalStore(
+    l => { turnListeners.add(l); return () => { turnListeners.delete(l); }; },
+    () => phoneTurn,
+    () => phoneTurn,
+  );
+  const [screen, setScreen] = React.useState<number | null>(null);
+  React.useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    let live = true;
+    const read = () => ScreenOrientation.getOrientationAsync().then(o => { if (live && SCREEN_TURN[o] !== undefined) setScreen(SCREEN_TURN[o]); }).catch(() => {});
+    read();
+    const sub = ScreenOrientation.addOrientationChangeListener(e => {
+      const v = SCREEN_TURN[e.orientationInfo.orientation];
+      if (v !== undefined) setScreen(v);
+    });
+    return () => { live = false; ScreenOrientation.removeOrientationChangeListener(sub); };
+  }, []);
+  if (phone === null || screen === null) return 0;
+  return (((phone - screen) % 360) + 360) % 360;
 }
