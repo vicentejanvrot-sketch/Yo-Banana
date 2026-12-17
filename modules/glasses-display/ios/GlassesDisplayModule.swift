@@ -159,6 +159,58 @@ public class GlassesHostView: ExpoView {
   }
 }
 
+/**
+ A live copy of what the glasses show, for the phone's own screen. It takes a
+ picture of the glasses' screen about 15 times a second and shows it scaled to
+ fit. Only runs while the glasses are connected and this view is on screen.
+ */
+public class GlassesMirrorView: ExpoView {
+  private var link: CADisplayLink?
+  private var shot: UIView?
+
+  required init(appContext: AppContext? = nil) {
+    super.init(appContext: appContext)
+    clipsToBounds = true
+    backgroundColor = .black
+  }
+
+  public override func didMoveToWindow() {
+    super.didMoveToWindow()
+    if window != nil {
+      if link == nil {
+        let l = CADisplayLink(target: self, selector: #selector(tick))
+        l.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 15, preferred: 15)
+        l.add(to: .main, forMode: .common)
+        link = l
+      }
+    } else {
+      link?.invalidate()
+      link = nil
+      shot?.removeFromSuperview()
+      shot = nil
+    }
+  }
+
+  @objc private func tick() {
+    guard let stage = GlassesScreen.shared.stage, GlassesScreen.shared.isConnected,
+          stage.bounds.width > 0, bounds.width > 0 else {
+      shot?.removeFromSuperview()
+      shot = nil
+      return
+    }
+    guard let copy = stage.snapshotView(afterScreenUpdates: false) else { return }
+    let w = stage.bounds.width, h = stage.bounds.height
+    let scale = min(bounds.width / w, bounds.height / h)
+    copy.bounds = CGRect(x: 0, y: 0, width: w, height: h)
+    copy.center = CGPoint(x: bounds.midX, y: bounds.midY)
+    copy.transform = CGAffineTransform(scaleX: scale, y: scale)
+    copy.isUserInteractionEnabled = false
+    addSubview(copy)
+    shot?.removeFromSuperview()
+    shot = copy
+  }
+}
+
 public class GlassesDisplayModule: Module {
   private var observer: NSObjectProtocol?
 
@@ -199,5 +251,13 @@ public class GlassesDisplayModule: Module {
         view.canvas = CGSize(width: view.canvas.width, height: h)
       }
     }
+  }
+}
+
+/// The phone-side copy of the glasses' screen, as its own module so it has its own view.
+public class GlassesMirrorModule: Module {
+  public func definition() -> ModuleDefinition {
+    Name("GlassesMirror")
+    View(GlassesMirrorView.self) {}
   }
 }
