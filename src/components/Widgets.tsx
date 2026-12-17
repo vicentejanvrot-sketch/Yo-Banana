@@ -7,6 +7,7 @@ import { Icon } from './Icon';
 import { useLive, toMetres } from '../live/LiveData';
 import { useVoice } from '../voice/Voice';
 import { useSettings } from '../settings/Settings';
+import { AppleMiniMap, appleMapsAvailable } from './AppleMiniMap';
 
 /** Compass point in the user's language (N, NE, … / N, NO, …). */
 function usePoint() {
@@ -29,16 +30,18 @@ export function ClockWeather({ compact = false }: { compact?: boolean }) {
   const time = `${t.clock24 ? h : h % 12 || 12}:${String(m).padStart(2, '0')}`;
   const ampm = t.clock24 ? '' : h < 12 ? 'AM' : 'PM';
   const date = t.date(t.days[now.getDay()], t.months[now.getMonth()], now.getDate());
+  // Time, date and weather all one size, so the corner reads as one quiet block.
+  const size = compact ? 26 : 30;
   return (
     <View>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
-        <HText style={{ fontSize: compact ? 80 : T.hero, fontWeight: '300', lineHeight: compact ? 84 : 100, letterSpacing: -1, fontVariant: ['tabular-nums'] }}>{time}</HText>
-        {ampm ? <HText mono style={{ fontSize: 22, color: C.muted, marginLeft: 10, marginBottom: compact ? 14 : 18, letterSpacing: 2 }}>{ampm}</HText> : null}
+      <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+        <HText style={{ fontSize: size, fontWeight: '600', color: C.accent, fontVariant: ['tabular-nums'] }}>{time}</HText>
+        {ampm ? <HText style={{ fontSize: size, fontWeight: '600', color: C.accent, marginLeft: 8 }}>{ampm}</HText> : null}
       </View>
-      <HText mono style={{ fontSize: T.small, color: C.muted, marginTop: 2, letterSpacing: 2 }}>{date.toUpperCase()}</HText>
-      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 12 }}>
-        <Icon name={weather?.icon ?? 'cloud'} color={C.text} size={34} />
-        <HText style={{ fontSize: 26, fontWeight: '500', marginLeft: 10 }}>
+      <HText style={{ fontSize: size, color: C.muted, marginTop: 4 }}>{date}</HText>
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
+        <Icon name={weather?.icon ?? 'cloud'} color={C.text} size={size + 4} />
+        <HText style={{ fontSize: size, fontWeight: '500', marginLeft: 10 }}>
           {weather ? `${weather.temp}°C · ${t.weather[weather.label] ?? weather.label}` : status === 'denied' ? t.weatherNeedsLocation : t.weatherLoading}
         </HText>
       </View>
@@ -135,7 +138,7 @@ export function MapBlock() {
   const facing = live.heading !== undefined ? t.facing(point(live.heading)) : '';
   return (
     <View style={{ alignItems: 'center', width: 300 }}>
-      <MiniMap />
+      {appleMapsAvailable ? <AppleMiniMap /> : <MiniMap />}
       <HText numberOfLines={1} style={{ fontSize: T.small, fontWeight: '500', marginTop: 10 }}>
         {live.street ?? (live.status === 'denied' ? t.turnOnLocation : t.findingStreet)}
         {facing ? <HText style={{ color: C.accent, fontSize: T.small }}>{'  '}{facing}</HText> : null}

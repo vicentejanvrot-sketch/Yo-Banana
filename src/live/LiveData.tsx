@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import React from 'react';
 import { Platform } from 'react-native';
 import * as Location from 'expo-location';
@@ -57,20 +58,58 @@ async function fetchWeather(lat: number, lon: number): Promise<Weather | undefin
 }
 
 const ROADS = 'motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|pedestrian|service|footway|path|cycleway|steps';
+/**
+ * Public OpenStreetMap street servers. They're shared by everyone and often
+ * busy, so all are asked at once and the first good answer wins.
+ */
+const OVERPASS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+];
+
+/** The first promise that succeeds; fails only if all fail. */
+const firstOk = <T,>(ps: Promise<T>[]) => new Promise<T>((resolve, reject) => {
+  let left = ps.length;
+  ps.forEach(p => p.then(resolve, e => { if (--left === 0) reject(e); }));
+});
+
 async function fetchStreets(lat: number, lon: number): Promise<Street[]> {
-  const q = `[out:json][timeout:20];way(around:450,${lat},${lon})[highway~"^(${ROADS})$"];out geom;`;
-  const r = await fetch('https://overpass-api.de/api/interpreter', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: 'data=' + encodeURIComponent(q),
-  });
-  if (!r.ok) return [];
-  const j = await r.json();
+  const q = `[out:json][timeout:12];way(around:350,${lat},${lon})[highway~"^(${ROADS})$"];out geom;`;
+  const stop = new AbortController();
+  const ask = async (url: string) => {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'data=' + encodeURIComponent(q),
+      signal: stop.signal,
+    });
+    if (!r.ok) throw new Error(String(r.status));
+    const j = await r.json();
+    if (!Array.isArray(j.elements)) throw new Error('bad');
+    return j.elements as any[];
+  };
+  const timer = setTimeout(() => stop.abort(), 15000);
+  let elements: any[];
+  try {
+    elements = await firstOk(OVERPASS.map(ask));
+  } finally {
+    clearTimeout(timer);
+    stop.abort(); // drop the slower servers
+  }
   const o = { lat, lon };
-  return (j.elements || [])
+  return elements
     .filter((e: any) => e.type === 'way' && Array.isArray(e.geometry))
     .map((e: any) => ({ name: e.tags?.name, kind: e.tags?.highway, pts: e.geometry.map((g: any) => toMetres(o, g)) }));
 }
+
+/** The last streets, kept on the phone so the map shows at once on the next start. */
+const STREETS_KEY = 'yb.streets.v1';
+type SavedStreets = { lat: number; lon: number; streets: Street[] };
+const loadSavedStreets = async (): Promise<SavedStreets | null> => {
+  try { const v = await AsyncStorage.getItem(STREETS_KEY); return v ? JSON.parse(v) : null; } catch { return null; }
+};
+const saveStreets = (v: SavedStreets) => { AsyncStorage.setItem(STREETS_KEY, JSON.stringify(v)).catch(() => {}); };
 
 /** Distance in metres from point p to segment a-b. */
 function distToSeg(p: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }) {
@@ -144,12 +183,19 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
           .then(streets => {
             if (cancelled) return;
             lastStreets.current = { lat, lon };
+            if (streets.length) saveStreets({ lat, lon, streets });
             setLive(l => ({ ...l, streets, mapCenter: { lat, lon }, street: nearestStreetName(streets, toMetres({ lat, lon }, l.coords ?? { lat, lon })) ?? l.street }));
           })
           .catch(() => {})
           .finally(() => { loadingStreets.current = false; });
       }
     };
+
+    // Show the streets from last time right away; fresh ones replace them once they arrive.
+    loadSavedStreets().then(saved => {
+      if (!saved || cancelled) return;
+      setLive(l => l.streets.length ? l : { ...l, streets: saved.streets, mapCenter: { lat: saved.lat, lon: saved.lon } });
+    });
 
     (async () => {
       const { status } = await Location.requestForegroundPermissionsAsync().catch(() => ({ status: 'denied' as const }));
