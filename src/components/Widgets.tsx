@@ -23,7 +23,7 @@ export function useNow() {
   return now;
 }
 
-export function ClockWeather({ compact = false }: { compact?: boolean }) {
+export function ClockWeather({ compact = false, fontSize }: { compact?: boolean; fontSize?: number }) {
   const now = useNow();
   const { weather, status } = useLive();
   const { t } = useSettings();
@@ -32,17 +32,18 @@ export function ClockWeather({ compact = false }: { compact?: boolean }) {
   const ampm = t.clock24 ? '' : h < 12 ? 'AM' : 'PM';
   const date = t.date(t.days[now.getDay()], t.months[now.getMonth()], now.getDate());
   // Time, date and weather all one size, so the corner reads as one quiet block.
-  const size = compact ? 26 : 30;
+  const size = fontSize ?? (compact ? 26 : 30);
+  const gap = size < 20 ? 1 : 4;
   return (
     <View>
       <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
         <HText style={{ fontSize: size, fontWeight: '600', color: C.accent, fontVariant: ['tabular-nums'] }}>{time}</HText>
         {ampm ? <HText style={{ fontSize: size, fontWeight: '600', color: C.accent, marginLeft: 8 }}>{ampm}</HText> : null}
       </View>
-      <HText style={{ fontSize: size, color: C.muted, marginTop: 4 }}>{date}</HText>
-      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
+      <HText style={{ fontSize: size, color: C.muted, marginTop: gap }}>{date}</HText>
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: gap }}>
         <Icon name={weather?.icon ?? 'cloud'} color={C.text} size={size + 4} />
-        <HText style={{ fontSize: size, fontWeight: '500', marginLeft: 10 }}>
+        <HText style={{ fontSize: size, fontWeight: '500', marginLeft: size < 20 ? 6 : 10 }}>
           {weather ? `${weather.temp}°C · ${t.weather[weather.label] ?? weather.label}` : status === 'denied' ? t.weatherNeedsLocation : t.weatherLoading}
         </HText>
       </View>
@@ -154,7 +155,7 @@ export function MapBlock() {
 }
 
 /** Mic status, top right. Follows the real listening state. */
-export function MicStatus() {
+export function MicStatus({ fontSize }: { fontSize?: number } = {}) {
   const v = useVoice();
   const { settings, t } = useSettings();
   const look: Record<string, [string, string]> = {
@@ -169,8 +170,8 @@ export function MicStatus() {
   const on = v.status === 'ready' || v.status === 'awake';
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-      <View style={{ width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: color, backgroundColor: on ? color : 'transparent', marginRight: 12 }} />
-      <HText mono style={{ color, fontSize: T.tiny, letterSpacing: 1.5 }}>{label.toUpperCase()}</HText>
+      <View style={{ width: fontSize ? 8 : 12, height: fontSize ? 8 : 12, borderRadius: 6, borderWidth: 2, borderColor: color, backgroundColor: on ? color : 'transparent', marginRight: fontSize ? 6 : 12 }} />
+      <HText mono style={{ color, fontSize: fontSize ?? T.tiny, letterSpacing: fontSize ? 1 : 1.5 }}>{label.toUpperCase()}</HText>
     </View>
   );
 }
