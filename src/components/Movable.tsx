@@ -11,7 +11,9 @@ import { SCREEN } from '../theme';
  */
 
 /** extra: added height (unscaled HUD pixels), for a taller YouTube window. */
-export type Place = { dx: number; dy: number; scale: number; extra?: number };
+/** zoom: magnifies what's inside the window (pinch on the phone), around zox/zoy (0-1 across/down). */
+export type Place = { dx: number; dy: number; scale: number; extra?: number; zoom?: number; zox?: number; zoy?: number };
+export const ZOOM_MAX = 4;
 export type Rect = { x: number; y: number; w: number; h: number };
 /** Where the window sits before it's moved: distance from the HUD's edges. */
 export type Anchor = { left?: number; right?: number; top: number };
@@ -48,7 +50,9 @@ function fit(base: Rect & { extra: number }, p: Place): Place {
   const w = base.w * scale, h = (hh + extra) * scale;
   const x = Math.max(0, Math.min(SCREEN.w - w, base.x + p.dx));
   const y = Math.max(0, Math.min(SCREEN.h - h, base.y + p.dy));
-  return { dx: x - base.x, dy: y - base.y, scale, ...(extra ? { extra } : {}) };
+  const zoom = Math.max(1, Math.min(ZOOM_MAX, p.zoom ?? 1));
+  const zf = zoom > 1.02 ? { zoom, zox: Math.max(0, Math.min(1, p.zox ?? 0.5)), zoy: Math.max(0, Math.min(1, p.zoy ?? 0.5)) } : {};
+  return { dx: x - base.x, dy: y - base.y, scale, ...(extra ? { extra } : {}), ...zf };
 }
 
 export function setPlace(id: string, p: Place, persist = true) {
@@ -165,13 +169,19 @@ export function Movable({ id, anchor, fixed, children }: { id: string; anchor: A
     return () => { mounted.delete(id); };
   }, [id, fixed, size?.w, size?.h, size?.extra, anchor.left, anchor.right, anchor.top]);
   const moved = p.dx || p.dy || p.scale !== 1;
+  const zoom = p.zoom ?? 1, zox = p.zox ?? 0.5, zoy = p.zoy ?? 0.5;
   return (
     <ExtraCtx.Provider value={extra}>
       <View
         onLayout={onLayout}
         style={moved ? { transformOrigin: 'top left', transform: [{ translateX: p.dx }, { translateY: p.dy }, { scale: p.scale }] } : undefined}
       >
-        {children}
+        {/* Always the same wrappers, so zooming never reloads what's inside (a playing video). */}
+        <View style={{ overflow: 'hidden' }}>
+          <View style={zoom > 1 ? { transformOrigin: `${zox * 100}% ${zoy * 100}%`, transform: [{ scale: zoom }] } : undefined}>
+            {children}
+          </View>
+        </View>
       </View>
     </ExtraCtx.Provider>
   );
