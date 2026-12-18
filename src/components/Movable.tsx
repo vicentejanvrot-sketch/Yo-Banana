@@ -22,7 +22,7 @@ const HOME: Place = { dx: 0, dy: 0, scale: 1 };
 
 let places: Record<string, Place> = {};
 /** Windows on screen now, with where they'd be if never moved (unscaled). */
-const mounted = new Map<string, Rect & { extra: number }>();
+const mounted = new Map<string, Rect & { extra: number; fixed?: boolean }>();
 const listeners = new Set<() => void>();
 let version = 0;
 const notify = () => { version++; listeners.forEach(l => l()); };
@@ -53,6 +53,7 @@ function fit(base: Rect & { extra: number }, p: Place): Place {
 
 export function setPlace(id: string, p: Place, persist = true) {
   const base = mounted.get(id);
+  if (base?.fixed) return; // shown, but not movable right now (the full-screen camera)
   places = { ...places, [id]: base ? fit(base, p) : p };
   notify();
   if (persist) save();
@@ -62,7 +63,7 @@ export function setPlace(id: string, p: Place, persist = true) {
 export function rectOf(id: string): Rect | null {
   const base = mounted.get(id);
   if (!base) return null;
-  const p = placeOf(id);
+  const p = base.fixed ? HOME : placeOf(id);
   return { x: base.x + p.dx, y: base.y + p.dy, w: base.w * p.scale, h: (plainH(base) + (p.extra ?? 0)) * p.scale };
 }
 
@@ -158,9 +159,9 @@ export function Movable({ id, anchor, fixed, children }: { id: string; anchor: A
     if (!size || Math.abs(size.w - width) > 1 || Math.abs(size.h - height) > 1) setSize({ w: width, h: height, extra: extraRef.current });
   };
   React.useEffect(() => {
-    if (!size || fixed) return;
+    if (!size) return;
     const x = anchor.left !== undefined ? anchor.left : SCREEN.w - (anchor.right ?? 0) - size.w;
-    mounted.set(id, { x, y: anchor.top, w: size.w, h: size.h, extra: size.extra });
+    mounted.set(id, { x, y: anchor.top, w: size.w, h: size.h, extra: size.extra, fixed: !!fixed });
     return () => { mounted.delete(id); };
   }, [id, fixed, size?.w, size?.h, size?.extra, anchor.left, anchor.right, anchor.top]);
   const moved = p.dx || p.dy || p.scale !== 1;

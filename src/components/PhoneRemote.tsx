@@ -142,6 +142,10 @@ function DragPad({ turn, onDragging }: { turn: number; onDragging?: (on: boolean
   ytRef.current = yt;
   const grabbed = React.useRef<{ x: number; y: number } | null>(null);
   const lastMapTap = React.useRef(0);
+  const cam = useCamera();
+  const camRef = React.useRef(cam);
+  camRef.current = cam;
+  const camZoomStart = React.useRef(0);
   const [width, setWidth] = React.useState(0);
   const k = width ? SCREEN.w / width : 1; // HUD pixels per phone pixel
   const kRef = React.useRef(k);
@@ -186,9 +190,11 @@ function DragPad({ turn, onDragging }: { turn: number; onDragging?: (on: boolean
       const touches = e.nativeEvent.touches;
       if (touches && touches.length >= 2) {
         const dist = Math.hypot(touches[0].pageX - touches[1].pageX, touches[0].pageY - touches[1].pageY);
-        if (!d.pinch) { d.pinch = { dist: Math.max(dist, 1), start: placeOf(d.id), rect: rectOf(d.id) ?? d.rect }; return; }
+        if (!d.pinch) { d.pinch = { dist: Math.max(dist, 1), start: placeOf(d.id), rect: rectOf(d.id) ?? d.rect }; camZoomStart.current = camRef.current?.state.zoom ?? 0; return; }
         const p = d.pinch;
         const f = Math.max(0.2, Math.min(5, dist / p.dist));
+        // On the camera: pinch zooms the camera instead of resizing the box.
+        if (d.id === 'camera' && camRef.current) { camRef.current.setZoom(pinchZoom(camZoomStart.current, f)); return; }
         const w = Math.max(80, p.rect.w * f), h = w * (p.rect.h / p.rect.w);
         const scale = p.start.scale * (w / p.rect.w);
         frame(() => setPlace(d.id, { ...p.start, scale, dx: p.start.dx + (p.rect.w - w) / 2, dy: p.start.dy + (p.rect.h - h) / 2 }, false));
@@ -347,8 +353,10 @@ function WindowCopy({ width, maxHeight, onDragging, bare }: { width: number; max
     setPlace(id, { ...p, scale, extra });
   }, [id, maxHeight, width, yt?.state.mode]);
 
-  const live = React.useRef({ id, rect, k, yt, canvas, onDragging });
-  live.current = { id, rect, k, yt, canvas, onDragging };
+  const cam = useCamera();
+  const camZoomStart = React.useRef(0);
+  const live = React.useRef({ id, rect, k, yt, canvas, onDragging, cam });
+  live.current = { id, rect, k, yt, canvas, onDragging, cam };
   const g = React.useRef<{ mode: 'page' | 'height'; start: ReturnType<typeof placeOf>; rect: typeof rect; lastDy: number; x: number; y: number; pinch?: { dist: number; start: ReturnType<typeof placeOf>; rect: typeof rect } } | null>(null);
   const [handleOn, setHandleOn] = React.useState(false);
 
@@ -373,8 +381,9 @@ function WindowCopy({ width, maxHeight, onDragging, bare }: { width: number; max
       const touches = e.nativeEvent.touches;
       if (touches && touches.length >= 2) {
         const dist = Math.hypot(touches[0].pageX - touches[1].pageX, touches[0].pageY - touches[1].pageY);
-        if (!d.pinch) { d.pinch = { dist: Math.max(dist, 1), start: placeOf(id), rect: rectOf(id) ?? d.rect }; return; }
+        if (!d.pinch) { d.pinch = { dist: Math.max(dist, 1), start: placeOf(id), rect: rectOf(id) ?? d.rect }; camZoomStart.current = L.cam?.state.zoom ?? 0; return; }
         const p = d.pinch, f = Math.max(0.2, Math.min(5, dist / p.dist));
+        if (id === 'camera' && L.cam) { L.cam.setZoom(pinchZoom(camZoomStart.current, f)); return; }
         const w = p.rect.w * f, h = p.rect.h * f;
         frame(() => setPlace(id, { ...p.start, scale: p.start.scale * f, dx: p.start.dx + (p.rect.w - w) / 2, dy: p.start.dy + (p.rect.h - h) / 2 }, false));
         return;
@@ -441,4 +450,9 @@ function WindowCopy({ width, maxHeight, onDragging, bare }: { width: number; max
       {id ? <View pointerEvents="none" style={{ position: 'absolute', bottom: 0, left: width / 2 - 30, width: 60, height: handleOn ? 8 : 6, backgroundColor: C.accent }} /> : null}
     </View>
   );
+}
+
+/** Camera zoom from a pinch: fingers twice as far apart is about 2x more zoom. */
+function pinchZoom(start: number, f: number) {
+  return start + Math.log2(f) * 0.12;
 }
