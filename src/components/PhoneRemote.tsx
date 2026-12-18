@@ -1,5 +1,6 @@
 import React from 'react';
-import { PanResponder, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { PanResponder, Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Accelerometer } from 'expo-sensors';
 import { SCREEN } from '../theme';
 import { useCanvas, nudgeCanvas, scaleCanvas, resetCanvas } from './Canvas';
 import { windowAt, rectOf, placeOf, setPlace, useWindowsVersion } from './Movable';
@@ -35,10 +36,10 @@ export function PhoneRemote({ screenTitle, side, onKey }: { screenTitle: string;
   const rec = !!cam?.state.recording;
   // A live copy of the glasses on the phone; the buttons stay a tap away.
   const [keys, setKeys] = React.useState(!mirrorSupported);
-  // Upright phone: the copy is as wide as the phone. Sideways: as big as fits the height.
+  // The phone's layout stays upright; only the copy of the glasses turns when the phone does.
   const win = useWindowDimensions();
-  const sideways = win.width > win.height;
-  const copyW = sideways ? Math.min(win.width - 40, (win.height - 60) * 16 / 9) : win.width;
+  const turn = useDeviceTurn();
+  const [dragging, setDragging] = React.useState(false);
   const buttons = (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
       <Key label={t.remotePhoto} primary onPress={() => onKey('photo')} />
@@ -52,13 +53,27 @@ export function PhoneRemote({ screenTitle, side, onKey }: { screenTitle: string;
       <Key label={t.remoteSettings} onPress={() => onKey('settings')} />
     </View>
   );
+  if (mirrorSupported && turn !== 0) {
+    // Phone held sideways: the copy fills the phone, turned to stay upright.
+    const long = Math.max(win.width, win.height), short = Math.min(win.width, win.height);
+    const copyW = Math.min(long - 40, (short - 20) * 16 / 9);
+    const copyH = copyW * 9 / 16;
+    return (
+      <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: C.bg }}>
+        <View style={{ position: 'absolute', left: (win.width - copyW) / 2, top: (win.height - copyH) / 2, width: copyW, height: copyH, borderWidth: 1, borderColor: C.rule, transform: [{ rotate: `${turn}deg` }] }}>
+          <GlassesMirror style={{ flex: 1 }} />
+          <DragPad turn={turn} />
+        </View>
+      </View>
+    );
+  }
   if (mirrorSupported) {
     return (
       <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: C.bg }}>
-        <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: keys ? 'flex-start' : 'center', paddingTop: keys ? 60 : 0, paddingBottom: 40 }}>
-          <View style={{ width: copyW, aspectRatio: 16 / 9, alignSelf: 'center', marginTop: sideways ? 20 : 0, borderWidth: sideways ? 1 : 0, borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.rule }}>
+        <ScrollView scrollEnabled={!dragging} contentContainerStyle={{ flexGrow: 1, justifyContent: keys ? 'flex-start' : 'center', paddingTop: keys ? 60 : 0, paddingBottom: 40 }}>
+          <View style={{ width: win.width, aspectRatio: 16 / 9, alignSelf: 'center', borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.rule }}>
             <GlassesMirror style={{ flex: 1 }} />
-            <DragPad />
+            <DragPad turn={0} onDragging={setDragging} />
           </View>
           <HText style={{ color: C.muted, fontSize: 13, textAlign: 'center', marginTop: 8, marginHorizontal: 16 }}>{t.remoteDragHint}</HText>
           <ScreenAdjust label={t.remoteAdjust} />
@@ -102,7 +117,11 @@ function frame(f: () => void) {
   if (first) requestAnimationFrame(() => { const g = pendingFrame; pendingFrame = null; g?.(); });
 }
 
-function DragPad() {
+function DragPad({ turn, onDragging }: { turn: number; onDragging?: (on: boolean) => void }) {
+  const turnRef = React.useRef(turn);
+  turnRef.current = turn;
+  const onDragRef = React.useRef(onDragging);
+  onDragRef.current = onDragging;
   useWindowsVersion();
   const yt = useYouTube();
   const ytRef = React.useRef(yt);
@@ -121,46 +140,71 @@ function DragPad() {
     return { x: (px * kk - SCREEN.w / 2 - c.dx) / c.scale + SCREEN.w / 2, y: (py * kk - SCREEN.h / 2 - c.dy) / c.scale + SCREEN.h / 2 };
   };
   const toPhone = (x: number, y: number) => ({ x: ((x - SCREEN.w / 2) * canvas.scale + SCREEN.w / 2 + canvas.dx) / k, y: ((y - SCREEN.h / 2) * canvas.scale + SCREEN.h / 2 + canvas.dy) / k });
-  const drag = React.useRef<{ id: string; mode: 'move' | 'size-r' | 'size-l'; start: { dx: number; dy: number; scale: number }; rect: { x: number; y: number; w: number; h: number } } | null>(null);
+  const drag = React.useRef<{ id: string; mode: 'move' | 'size'; right: boolean; bottom: boolean; start: { dx: number; dy: number; scale: number }; rect: { x: number; y: number; w: number; h: number }; pinch?: { dist: number; start: { dx: number; dy: number; scale: number }; rect: { x: number; y: number; w: number; h: number } } } | null>(null);
   const [active, setActive] = React.useState<string | null>(null);
 
   const pan = React.useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: () => true,
+    // Keep the finger: the page mustn't scroll away in the middle of a drag.
+    onPanResponderTerminationRequest: () => false,
+    onShouldBlockNativeResponder: () => true,
     onPanResponderGrant: e => {
       const { x, y } = toHud(e.nativeEvent.locationX, e.nativeEvent.locationY);
       grabbed.current = { x, y };
       const id = windowAt(x, y);
       const rect = id ? rectOf(id) : null;
       if (!id || !rect) { drag.current = null; return; }
-      // Bottom corners (about a sixth of the window, at least 90 HUD pixels) resize.
+      // Any corner (about a sixth of the window, at least 90 HUD pixels) resizes.
       const grab = Math.max(90, Math.min(rect.w, rect.h) / 6);
-      const nearBottom = y > rect.y + rect.h - grab;
-      const mode = nearBottom && x > rect.x + rect.w - grab ? 'size-r' : nearBottom && x < rect.x + grab ? 'size-l' : 'move';
-      drag.current = { id, mode, start: placeOf(id), rect };
+      const top = y < rect.y + grab, bottom = y > rect.y + rect.h - grab;
+      const left = x < rect.x + grab, right = x > rect.x + rect.w - grab;
+      const corner = (top || bottom) && (left || right);
+      drag.current = { id, mode: corner ? 'size' : 'move', right, bottom, start: placeOf(id), rect };
       setActive(id);
+      onDragRef.current?.(true);
     },
-    onPanResponderMove: (_e, g) => {
+    onPanResponderMove: (e, g) => {
       const d = drag.current;
       if (!d) return;
-      const dx = (g.dx * kRef.current) / cRef.current.scale, dy = (g.dy * kRef.current) / cRef.current.scale;
+      // Two fingers: pinch to make the window bigger or smaller around its middle.
+      const touches = e.nativeEvent.touches;
+      if (touches && touches.length >= 2) {
+        const dist = Math.hypot(touches[0].pageX - touches[1].pageX, touches[0].pageY - touches[1].pageY);
+        if (!d.pinch) { d.pinch = { dist: Math.max(dist, 1), start: placeOf(d.id), rect: rectOf(d.id) ?? d.rect }; return; }
+        const p = d.pinch;
+        const f = Math.max(0.2, Math.min(5, dist / p.dist));
+        const w = Math.max(80, p.rect.w * f), h = w * (p.rect.h / p.rect.w);
+        const scale = p.start.scale * (w / p.rect.w);
+        frame(() => setPlace(d.id, { scale, dx: p.start.dx + (p.rect.w - w) / 2, dy: p.start.dy + (p.rect.h - h) / 2 }, false));
+        return;
+      }
+      if (d.pinch) return; // one finger lifted after a pinch: wait for the other
+      // The copy may be turned with the phone: turn the finger's movement back.
+      const t = turnRef.current;
+      const sx = t === 90 ? g.dy : t === -90 ? -g.dy : g.dx;
+      const sy = t === 90 ? -g.dx : t === -90 ? g.dx : g.dy;
+      const dx = (sx * kRef.current) / cRef.current.scale, dy = (sy * kRef.current) / cRef.current.scale;
       if (d.mode === 'move') {
         frame(() => setPlace(d.id, { ...d.start, dx: d.start.dx + dx, dy: d.start.dy + dy }, false));
         return;
       }
-      // Resize from a bottom corner: the opposite top corner stays put.
-      const grow = d.mode === 'size-r' ? dx : -dx;
-      const w = Math.max(80, d.rect.w + Math.max(grow, dy * (d.rect.w / d.rect.h)));
-      const scale = d.start.scale * (w / d.rect.w);
-      const baseW = d.rect.w / d.start.scale;
-      const left = d.mode === 'size-r' ? d.rect.x : d.rect.x + d.rect.w - baseW * scale;
-      frame(() => setPlace(d.id, { scale, dx: d.start.dx + (left - d.rect.x), dy: d.start.dy }, false));
+      // Resize from a corner: the opposite corner stays put.
+      const r = d.rect;
+      const growX = d.right ? dx : -dx, growY = d.bottom ? dy : -dy;
+      const w = Math.max(80, r.w + Math.max(growX, growY * (r.w / r.h)));
+      const h = w * (r.h / r.w);
+      const scale = d.start.scale * (w / r.w);
+      const left = d.right ? r.x : r.x + r.w - w;
+      const top = d.bottom ? r.y : r.y + r.h - h;
+      frame(() => setPlace(d.id, { scale, dx: d.start.dx + (left - r.x), dy: d.start.dy + (top - r.y) }, false));
     },
     onPanResponderRelease: (_e, gs) => {
       const g = pendingFrame; pendingFrame = null; g?.();
       const d = drag.current;
       // A tap (no real movement) on the YouTube box is passed into it: pick a video, pause, play.
-      if (d && Math.abs(gs.dx) < 6 && Math.abs(gs.dy) < 6 && d.id.startsWith('youtube') && grabbed.current) {
+      onDragRef.current?.(false);
+      if (d && !d.pinch && Math.abs(gs.dx) < 6 && Math.abs(gs.dy) < 6 && d.id.startsWith('youtube') && grabbed.current) {
         setPlace(d.id, d.start, false);
         const r = d.rect, border = 3 * (r.w / (r.w / d.start.scale)) ;
         const vw = r.w - border * 2, vh = (vw * 9) / 16;
@@ -174,7 +218,7 @@ function DragPad() {
       drag.current = null;
       setActive(null);
     },
-    onPanResponderTerminate: () => { drag.current = null; setActive(null); },
+    onPanResponderTerminate: () => { const d = drag.current; if (d) setPlace(d.id, placeOf(d.id)); drag.current = null; setActive(null); onDragRef.current?.(false); },
   }), []);
 
   const r = active ? rectOf(active) : null;
@@ -212,4 +256,28 @@ function ScreenAdjust({ label }: { label: string }) {
       </View>
     </View>
   );
+}
+
+/**
+ * Which way the phone is held, from its motion sensor (the app's layout stays
+ * upright, so the screen can't tell): 0 upright, 90 turned left (top to the
+ * left), -90 turned right. Lying flat keeps the last answer.
+ */
+function useDeviceTurn() {
+  const [turn, setTurn] = React.useState(0);
+  React.useEffect(() => {
+    if (Platform.OS === 'web') return;
+    let sub: { remove: () => void } | null = null;
+    try {
+      Accelerometer.setUpdateInterval(250);
+      sub = Accelerometer.addListener(({ x, y, z }) => {
+        if (Math.abs(z) > 0.8) return;
+        // Gravity along the phone's side means it's sideways; along its length, upright.
+        if (Math.abs(x) > 0.7 && Math.abs(x) > Math.abs(y) + 0.2) setTurn(x < 0 ? 90 : -90);
+        else if (Math.abs(y) > 0.7 && Math.abs(y) > Math.abs(x) + 0.2) setTurn(0);
+      });
+    } catch {}
+    return () => { sub?.remove(); };
+  }, []);
+  return turn;
 }

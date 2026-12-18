@@ -273,13 +273,17 @@ function LiveView({ width, height, edge = 1.5 }: { width: number; height: number
   // Only a transform changes when the phone turns: resizing the camera view
   // while it runs can freeze the picture.
   const side = turn === 90 || turn === 270;
-  const fitScale = side ? height / width : 1;
+  const fitScale = side ? BASE_H / BASE_W : 1;
+  // The camera itself always stays 1920 x 1080: the box only shrinks it with a
+  // transform. Changing the camera's real size while it runs (a photo making it
+  // full screen, or the phone turning) froze it or closed the app.
+  const shrink = width / BASE_W;
   return (
     <View style={{ width, height, margin: edge, overflow: 'hidden', backgroundColor: '#000' }}>
-      <View style={{ width, height, transform: turn ? [{ rotate: `${turn}deg` }, { scale: fitScale }] : [] }}>
+      <View style={{ position: 'absolute', left: (width - BASE_W) / 2, top: (height - BASE_H) / 2, width: BASE_W, height: BASE_H, transform: [{ scale: shrink }, { rotate: `${turn}deg` }, { scale: fitScale }] }}>
         <CameraView
           ref={cam.viewRef}
-          style={{ width, height }}
+          style={{ width: BASE_W, height: BASE_H }}
           facing="back"
           mode={cam.state.mode}
           ratio="16:9"
@@ -295,6 +299,9 @@ function LiveView({ width, height, edge = 1.5 }: { width: number; height: number
     </View>
   );
 }
+
+/** The camera's real size; boxes show it smaller with a transform. */
+const BASE_W = 1920, BASE_H = 1080;
 
 /** How far the phone is turned clockwise from upright, in degrees. */
 const PHONE_TURN: Record<string, number> = { portrait: 0, landscapeRight: 90, portraitUpsideDown: 180, landscapeLeft: 270 };
