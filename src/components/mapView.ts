@@ -5,8 +5,8 @@ import React from 'react';
  * more around you. Pinching on the phone's map sets any zoom in between, and dragging
  * it moves the map away from you (pan, in metres east and north); "re-centre" brings it back.
  */
-type MapView = { big: boolean; zoom: number; panE: number; panN: number };
-let state: MapView = { big: false, zoom: 0, panE: 0, panN: 0 };
+type MapView = { big: boolean; zoom: number; panE: number; panN: number; satellite: boolean; traffic: boolean };
+let state: MapView = { big: false, zoom: 0, panE: 0, panN: 0, satellite: false, traffic: false };
 const listeners = new Set<() => void>();
 const set = (p: Partial<MapView>) => { state = { ...state, ...p }; listeners.forEach(l => l()); };
 
@@ -25,6 +25,9 @@ export const setMapPan = (panE: number, panN: number) => {
   const d = Math.hypot(panE, panN), k = d > 5000 ? 5000 / d : 1;
   set({ panE: panE * k, panN: panN * k });
 };
+/** Satellite photos (with street names) or the plain dark map; traffic on top of either. */
+export const setMapSatellite = (satellite: boolean) => set({ satellite });
+export const setMapTraffic = (traffic: boolean) => set({ traffic });
 export const recenterMap = () => set({ panE: 0, panN: 0 });
 /** Metres across a map this many pixels wide (matches the Apple Maps camera height used). */
 export const metresPerPixel = (zoom: number) => (420 * Math.pow(2, -zoom)) / 380;

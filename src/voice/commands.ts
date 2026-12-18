@@ -66,7 +66,7 @@ export type CommandId =
   | 'music' | 'mail' | 'messages' | 'ask' | 'apps' | 'settings' | 'photosApp' | 'photos' | 'openApp' | 'feedPlay' | 'feedNext' | 'feedPrev' | 'feedClose'
   | 'feedSeen' | 'feedLike' | 'feedLater' | 'feedUnmark' | 'feedMore' | 'feedLess' | 'call' | 'text'
   | 'ytPlay' | 'ytPause' | 'ytResume' | 'ytNext' | 'ytPrev' | 'ytClose' | 'ytBigger' | 'ytSmaller'
-  | 'camera' | 'camPhoto' | 'camRecord' | 'camStop' | 'camFull' | 'camSmall' | 'camZoomIn' | 'camZoomOut' | 'compassOn' | 'compassOff' | 'mapBig' | 'mapSmall' | 'mapZoomIn' | 'mapZoomOut' | 'winMove' | 'winBigger' | 'winSmaller' | 'winReset' | 'canvasMove' | 'canvasBigger' | 'canvasSmaller' | 'canvasReset' | 'sideView' | 'fullView' | 'split' | 'splitSet';
+  | 'camera' | 'camPhoto' | 'camRecord' | 'camStop' | 'camFull' | 'camSmall' | 'camZoomIn' | 'camZoomOut' | 'compassOn' | 'compassOff' | 'mapBig' | 'mapSmall' | 'mapSat' | 'mapStd' | 'trafficOn' | 'trafficOff' | 'mapZoomIn' | 'mapZoomOut' | 'winMove' | 'winBigger' | 'winSmaller' | 'winReset' | 'canvasMove' | 'canvasBigger' | 'canvasSmaller' | 'canvasReset' | 'sideView' | 'fullView' | 'split' | 'splitSet';
 
 export type Aliases = Record<string, string[]>;
 
@@ -212,6 +212,30 @@ const RULES: Rule[] = [
     fr: 'zoom(?:e[rz]?)? (?:sur )?(?:la )?carte|carte plus pres',
     es: 'acerca(?:r)? (?:el )?mapa|zoom (?:al |en el )?mapa|mapa mas cerca',
     pt: 'aproxima[r]? (?:o )?mapa|zoom (?:no )?mapa|mapa mais perto',
+  } },
+  { id: 'trafficOff', screen: '', doing: 'doTrafficOff', words: {
+    en: '(?:hide|no|stop|remove|turn off)(?: the)? traffic|traffic off',
+    fr: '(?:cache[rz]?|enleve[rz]?|sans|pas de) (?:le )?trafic|trafic (?:off|cache)',
+    es: '(?:oculta(?:r)?|quita(?:r)?|sin) (?:el )?trafico|trafico (?:off|oculto)',
+    pt: '(?:esconde[r]?|tira[r]?|sem) (?:o )?transito|transito (?:off|escondido)',
+  } },
+  { id: 'trafficOn', screen: '', doing: 'doTrafficOn', words: {
+    en: '(?:show|turn on|add)(?: the)? traffic|traffic on|map traffic',
+    fr: '(?:montre[rz]?|affiche[rz]?) (?:le )?trafic',
+    es: '(?:muestra(?:r)?) (?:el )?trafico',
+    pt: '(?:mostra[r]?) (?:o )?transito',
+  } },
+  { id: 'mapSat', screen: '', doing: 'doMapSat', words: {
+    en: 'satellite(?: map| view)?|map (?:to )?satellite',
+    fr: '(?:carte |vue )?satellite',
+    es: '(?:mapa |vista )?satelite',
+    pt: '(?:mapa |vista )?satelite',
+  } },
+  { id: 'mapStd', screen: '', doing: 'doMapStd', words: {
+    en: '(?:normal|plain|regular|standard|street) map|map (?:normal|plain|standard)|no satellite',
+    fr: 'carte (?:normale|standard|simple)|sans satellite',
+    es: 'mapa (?:normal|estandar|simple)|sin satelite',
+    pt: 'mapa (?:normal|padrao|simples)|sem satelite',
   } },
   { id: 'mapSmall', screen: '', doing: 'doMapSmall', words: {
     en: '(?:small|smaller|little|mini) map|map (?:small|smaller|back)|shrink(?: the)? map|(?:make|put)(?: the)? map (?:small|smaller|back)',
