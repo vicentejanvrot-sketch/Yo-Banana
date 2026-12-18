@@ -37,6 +37,8 @@ type Ctx = {
   startVideo: () => Promise<string>;
   stopVideo: () => Promise<string>;
   zoomBy: (step: number) => void;
+  /** Sets the zoom directly (0 = none, up to 0.6), for pinching on the phone. */
+  setZoom: (z: number) => void;
   /** Used by the camera box. */
   viewRef: React.RefObject<any>;
   onReady: () => void;
@@ -169,7 +171,9 @@ export function CameraProvider({ children }: { children: React.ReactNode }) {
   // Small steps: the zoom range is wide, so 0.1 is already about 2x on most iPhones.
   const zoomBy = (step: number) => setState(s => ({ ...s, zoom: step < 0 && s.zoom + step < 0.02 ? 0 : Math.max(0, Math.min(0.6, Math.round((s.zoom + step) * 100) / 100)) }));
 
-  const value: Ctx = { state, takePhoto, startVideo, stopVideo, zoomBy, viewRef, onReady, onUnmount };
+  const setZoom = (z: number) => setState(s => ({ ...s, zoom: Math.max(0, Math.min(0.6, Math.round(z * 100) / 100)) }));
+
+  const value: Ctx = { state, takePhoto, startVideo, stopVideo, zoomBy, setZoom, viewRef, onReady, onUnmount };
   return <CamCtx.Provider value={value}>{children}</CamCtx.Provider>;
 }
 
@@ -214,11 +218,13 @@ export function CameraLayer({ slot }: { slot: CamSlot }) {
     slot === 'left' ? { left: 40 + (900 - w - 6) / 2, top: 250 } :
     slot === 'right' ? { right: 40 + (900 - w - 6) / 2, top: 250 } :
     { right: 50, top: big ? 150 : 130 };
+  // Where the box really sits, so the phone can find it (moving only works when big).
+  const anchor = 'left' in place ? { left: (place as any).left as number, top: place.top } : { right: (place as any).right as number, top: place.top };
   const tag = full ? { top: 40, side: 60, font: T.small } : { top: 14, side: 16, font: T.tiny };
 
   return (
     <View pointerEvents="none" style={{ position: 'absolute', ...place, alignItems: 'flex-end' }}>
-      <Movable id="camera" anchor={{ right: 50, top: 150 }} fixed={!big}>
+      <Movable id="camera" anchor={anchor} fixed={!big}>
       <View style={{ alignItems: 'flex-end' }}>
       <View style={{ width: w + edge * 4, height: h + edge * 4, borderWidth: edge, borderColor: state.recording ? C.alert : C.rule, overflow: 'hidden', backgroundColor: '#000' }}>
         <LiveView width={w} height={h} edge={edge} />
