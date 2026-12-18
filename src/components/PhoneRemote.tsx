@@ -3,7 +3,7 @@ import { PanResponder, Platform, Pressable, ScrollView, View, useWindowDimension
 import { Accelerometer } from 'expo-sensors';
 import { SCREEN } from '../theme';
 import { useCanvas, nudgeCanvas, scaleCanvas, resetCanvas } from './Canvas';
-import { windowAt, rectOf, placeOf, setPlace, useWindowsVersion, mainWindow, type Place } from './Movable';
+import { windowAt, rectOf, placeOf, setPlace, useWindowsVersion, mainWindow, tapWindow, type Place } from './Movable';
 import { C } from '../theme';
 import { HText } from './Primitives';
 import { VoiceBar, ClockWeather, MicStatus, MapBlock } from './Widgets';
@@ -285,6 +285,17 @@ function DragPad({ turn, onDragging }: { turn: number; onDragging?: (on: boolean
         setActive(null);
         return;
       }
+      if (d && !d.pinch && d.id !== BIG_MAP && Math.abs(gs.dx) < 6 && Math.abs(gs.dy) < 6 && !d.id.startsWith('youtube') && grabbed.current) {
+        // A tap in another window (a photo...): tell what's inside where it landed.
+        const r = d.rect, z = d.start.zoom ?? 1;
+        let fx = (grabbed.current.x - r.x) / r.w, fy = (grabbed.current.y - r.y) / r.h;
+        if (z > 1.02) { const ox = d.start.zox ?? 0.5, oy = d.start.zoy ?? 0.5; fx = ox + (fx - ox) / z; fy = oy + (fy - oy) / z; }
+        setPlace(d.id, d.start, false);
+        tapWindow(d.id, fx, fy);
+        drag.current = null;
+        setActive(null);
+        return;
+      }
       if (d && !d.pinch && Math.abs(gs.dx) < 6 && Math.abs(gs.dy) < 6 && d.id.startsWith('youtube') && grabbed.current) {
         setPlace(d.id, d.start, false);
         const r = d.rect, border = 3 * (r.w / (r.w / d.start.scale)) ;
@@ -369,6 +380,9 @@ function useDeviceTurn() {
  * bottom to make the window taller (on the glasses too), pinch to resize.
  * With no window open it shows the whole glasses view.
  */
+/** HUD pixels cut off the top of a window shown on the phone (its edge line). */
+const TRIM = 4;
+
 function WindowCopy({ width, maxHeight, onDragging, bare, turn = 0 }: { width: number; maxHeight: number; onDragging: (on: boolean) => void; bare?: boolean; turn?: number }) {
   useWindowsVersion();
   const canvas = useCanvas();
@@ -378,9 +392,11 @@ function WindowCopy({ width, maxHeight, onDragging, bare, turn = 0 }: { width: n
   const id = mainWindow('map');
   const rect = (id && rectOf(id)) || { x: 0, y: 0, w: SCREEN.w, h: SCREEN.h };
   // Where the window is on the glasses picture (after "move screen" / "screen smaller").
+  // Skip the window's top edge line (a panel's rule, a box border) so no line shows under the time.
+  const trim = id ? TRIM : 0;
   const sx = (rect.x - SCREEN.w / 2) * canvas.scale + SCREEN.w / 2 + canvas.dx;
-  const sy = (rect.y - SCREEN.h / 2) * canvas.scale + SCREEN.h / 2 + canvas.dy;
-  const sw = rect.w * canvas.scale, sh = rect.h * canvas.scale;
+  const sy = (rect.y + trim - SCREEN.h / 2) * canvas.scale + SCREEN.h / 2 + canvas.dy;
+  const sw = rect.w * canvas.scale, sh = (rect.h - trim) * canvas.scale;
   const k = width / sw; // phone points per glasses pixel
   const height = Math.max(80, Math.min(maxHeight, sh * k));
 
@@ -490,11 +506,18 @@ function WindowCopy({ width, maxHeight, onDragging, bare, turn = 0 }: { width: n
       L.onDragging(false);
       if (!d || !L.id) return;
       const id = L.id;
+      if (d.mode === 'page' && !d.pinch && Math.abs(gs.dx) < 6 && Math.abs(gs.dy) < 6 && !id.startsWith('youtube')) {
+        // A tap in another window (a photo...): tell what's inside where it landed.
+        let fx = d.x / width, fy = (d.y / (L.k * L.canvas.scale) + TRIM) / d.rect.h;
+        const z = d.start.zoom ?? 1;
+        if (z > 1.02) { const ox = d.start.zox ?? 0.5, oy = d.start.zoy ?? 0.5; fx = ox + (fx - ox) / z; fy = oy + (fy - oy) / z; }
+        if (tapWindow(id, fx, fy)) return;
+      }
       if (d.mode === 'page' && !d.pinch && Math.abs(gs.dx) < 6 && Math.abs(gs.dy) < 6 && id.startsWith('youtube') && L.yt) {
         // A tap: press whatever is there in the page.
         const s = d.start.scale, r = d.rect;
         const baseW = r.w / s, vw = baseW - 6, vh = vw * 9 / 16 + (d.start.extra ?? 0);
-        let fx = d.x / width, fy = d.y / (r.h * L.canvas.scale * L.k);
+        let fx = d.x / width, fy = (d.y / (L.k * L.canvas.scale) + TRIM) / r.h;
         const z = d.start.zoom ?? 1;
         if (z > 1.02) { const ox = d.start.zox ?? 0.5, oy = d.start.zoy ?? 0.5; fx = ox + (fx - ox) / z; fy = oy + (fy - oy) / z; }
         L.yt.tap((fx * baseW - 3) / vw, (fy * (r.h / s) - 3) / vh);

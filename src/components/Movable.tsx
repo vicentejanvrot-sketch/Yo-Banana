@@ -172,6 +172,7 @@ export function Movable({ id, anchor, fixed, children }: { id: string; anchor: A
   const zoom = p.zoom ?? 1, zox = p.zox ?? 0.5, zoy = p.zoy ?? 0.5;
   return (
     <ExtraCtx.Provider value={extra}>
+     <IdCtx.Provider value={id}>
       <View
         onLayout={onLayout}
         style={moved ? { transformOrigin: 'top left', transform: [{ translateX: p.dx }, { translateY: p.dy }, { scale: p.scale }] } : undefined}
@@ -183,9 +184,35 @@ export function Movable({ id, anchor, fixed, children }: { id: string; anchor: A
           </View>
         </View>
       </View>
+     </IdCtx.Provider>
     </ExtraCtx.Provider>
   );
 }
+
+/**
+ * Taps from the phone's copy, passed to what's inside a window (RN can't fake a real
+ * touch there). fx/fy: where across and down the window, 0-1, before any zoom.
+ */
+type TapHandler = (fx: number, fy: number) => void;
+const tapHandlers = new Map<string, TapHandler>();
+const IdCtx = React.createContext('');
+export function useWindowTap(handler: TapHandler) {
+  const id = React.useContext(IdCtx);
+  const ref = React.useRef(handler);
+  ref.current = handler;
+  React.useEffect(() => {
+    if (!id) return;
+    const h: TapHandler = (x, y) => ref.current(x, y);
+    tapHandlers.set(id, h);
+    return () => { if (tapHandlers.get(id) === h) tapHandlers.delete(id); };
+  }, [id]);
+}
+export const tapWindow = (id: string, fx: number, fy: number) => {
+  const h = tapHandlers.get(id);
+  if (!h) return false;
+  h(fx, fy);
+  return true;
+};
 
 /** Added height for the window this is inside (a taller YouTube box). */
 const ExtraCtx = React.createContext(0);

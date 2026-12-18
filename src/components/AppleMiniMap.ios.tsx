@@ -45,7 +45,7 @@ export function AppleMiniMap({ size = 280, width, height, altitude = 700 }: { si
           <MapView
             style={{ flex: 1, opacity: view.satellite ? 0.85 : 0.75 }}
             pointerEvents="none"
-            mapType={view.satellite ? 'hybrid' : 'mutedStandard'}
+            mapType={view.satellite ? 'hybrid' : view.traffic ? 'standard' : 'mutedStandard'}
             userInterfaceStyle="dark"
             showsPointsOfInterests={false}
             showsBuildings={false}
