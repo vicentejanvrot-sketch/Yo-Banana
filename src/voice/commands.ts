@@ -66,7 +66,7 @@ export type CommandId =
   | 'music' | 'mail' | 'messages' | 'ask' | 'apps' | 'settings' | 'photosApp' | 'photos' | 'openApp' | 'feedPlay' | 'feedNext' | 'feedPrev' | 'feedClose'
   | 'feedSeen' | 'feedLike' | 'feedLater' | 'feedUnmark' | 'feedMore' | 'feedLess' | 'call' | 'text'
   | 'ytPlay' | 'ytPause' | 'ytResume' | 'ytNext' | 'ytPrev' | 'ytClose' | 'ytBigger' | 'ytSmaller'
-  | 'camera' | 'camPhoto' | 'camRecord' | 'camStop' | 'camFull' | 'camSmall' | 'camZoomIn' | 'camZoomOut' | 'compassOn' | 'compassOff' | 'winMove' | 'winBigger' | 'winSmaller' | 'winReset' | 'canvasMove' | 'canvasBigger' | 'canvasSmaller' | 'canvasReset' | 'sideView' | 'fullView' | 'split' | 'splitSet';
+  | 'camera' | 'camPhoto' | 'camRecord' | 'camStop' | 'camFull' | 'camSmall' | 'camZoomIn' | 'camZoomOut' | 'compassOn' | 'compassOff' | 'mapBig' | 'mapSmall' | 'mapZoomIn' | 'mapZoomOut' | 'winMove' | 'winBigger' | 'winSmaller' | 'winReset' | 'canvasMove' | 'canvasBigger' | 'canvasSmaller' | 'canvasReset' | 'sideView' | 'fullView' | 'split' | 'splitSet';
 
 export type Aliases = Record<string, string[]>;
 
@@ -199,6 +199,31 @@ const RULES: Rule[] = [
     fr: '(?:mets )?(?:la )?camera (?:en )?(?:plein ecran|grand(?:e)?)|camera plein ecran|grande camera',
     es: '(?:pon )?(?:la )?camara (?:en )?(?:pantalla completa|grande)|camara completa|camara grande',
     pt: '(?:deixa |coloca )?(?:a )?camera (?:em )?(?:tela cheia|grande)|camera tela cheia|camera grande',
+  } },
+  // The map window: big / small, closer / further out. Before the camera zoom so "zoom map in" is the map.
+  { id: 'mapZoomOut', screen: '', doing: 'doMapZoomOut', words: {
+    en: 'zoom(?: the)? map out|zoom out(?: on| of)?(?: the)? map|map zoom out|map (?:further|wider)',
+    fr: 'dezoom(?:e[rz]?)? (?:sur )?(?:la )?carte|carte plus (?:loin|large)',
+    es: 'aleja(?:r)? (?:el )?mapa|mapa mas (?:lejos|amplio)',
+    pt: 'afasta[r]? (?:o )?mapa|mapa mais (?:longe|aberto)',
+  } },
+  { id: 'mapZoomIn', screen: '', doing: 'doMapZoomIn', words: {
+    en: 'zoom(?: the)? map(?: in)?|zoom in(?: on)?(?: the)? map|map zoom(?: in)?|map closer',
+    fr: 'zoom(?:e[rz]?)? (?:sur )?(?:la )?carte|carte plus pres',
+    es: 'acerca(?:r)? (?:el )?mapa|zoom (?:al |en el )?mapa|mapa mas cerca',
+    pt: 'aproxima[r]? (?:o )?mapa|zoom (?:no )?mapa|mapa mais perto',
+  } },
+  { id: 'mapSmall', screen: '', doing: 'doMapSmall', words: {
+    en: '(?:small|smaller|little|mini) map|map (?:small|smaller|back)|shrink(?: the)? map|(?:make|put)(?: the)? map (?:small|smaller|back)',
+    fr: 'petite carte|carte (?:en )?petit|redui[rst]e? (?:la )?carte|rapetisse[rz]? (?:la )?carte',
+    es: 'mapa (?:pequeno|chico)|achica(?:r)? (?:el )?mapa|reduc(?:e|ir) (?:el )?mapa',
+    pt: 'mapa pequeno|diminui[r]? (?:o )?mapa',
+  } },
+  { id: 'mapBig', screen: '', doing: 'doMapBig', words: {
+    en: '(?:big|bigger|large|larger|full(?: screen)?) map|map (?:big|bigger|full(?: screen)?)|expand(?: the)? map|(?:make|put)(?: the)? map (?:big|bigger|full screen)',
+    fr: 'grande carte|carte (?:en )?(?:grand|plein ecran)|agrandi[rs]? (?:la )?carte',
+    es: 'mapa (?:grande|en pantalla completa)|agranda(?:r)? (?:el )?mapa',
+    pt: 'mapa (?:grande|em tela cheia)|aumenta[r]? (?:o )?mapa',
   } },
   { id: 'camZoomOut', screen: '12-camera', doing: 'doZoomOut', words: {
     en: 'zoom (?:out|back|reset)|(?:reset|no|stop) zoom|wider|less zoom',

@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import Svg, { Line, Path, Text as SvgText, Circle, G, ClipPath, Defs, Rect } from 'react-native-svg';
-import { C, T, family } from '../theme';
+import { C, T, family, SCREEN } from '../theme';
 import { HText, Panel, SayHint, Label } from './Primitives';
 import { Icon } from './Icon';
 import { useLive, toMetres } from '../live/LiveData';
@@ -9,6 +9,8 @@ import { useVoice } from '../voice/Voice';
 import { useSettings } from '../settings/Settings';
 import { useCompassShown } from './compassShown';
 import { AppleMiniMap, appleMapsAvailable } from './AppleMiniMap';
+import { useMapView } from './mapView';
+import { Movable } from './Movable';
 
 /** Compass point in the user's language (N, NE, … / N, NO, …). */
 function usePoint() {
@@ -92,14 +94,16 @@ const ROAD_STYLE: Record<string, [number, number]> = {
  * Heading-up mini map: real streets around you from OpenStreetMap, turned so
  * the way you face is always up. Shows roughly 300 m across.
  */
-export function MiniMap({ size = 280, ring = true, metresAcross = 300 }: { size?: number; ring?: boolean; metresAcross?: number }) {
+export function MiniMap({ size = 280, ring = true, metresAcross = 300, width, height }: { size?: number; ring?: boolean; metresAcross?: number; width?: number; height?: number }) {
   const live = useLive();
   const { t } = useSettings();
-  const c = size / 2;
-  const k = size / metresAcross; // pixels per metre
+  const w = width ?? size, h = height ?? size;
+  const round = width === undefined;
+  const cx = w / 2, cy = h / 2;
+  const k = w / metresAcross; // pixels per metre
   const heading = live.heading ?? 0;
   const here = live.coords && live.mapCenter ? toMetres(live.mapCenter, live.coords) : { x: 0, y: 0 };
-  const visible = (metresAcross / 2) * 1.5;
+  const visible = (Math.max(w, h) / k / 2) * 1.5;
 
   const roads = live.streets.map((st, i) => {
     const pts = st.pts;
@@ -107,49 +111,79 @@ export function MiniMap({ size = 280, ring = true, metresAcross = 300 }: { size?
     for (const p of pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
     if (x1 < here.x - visible || x0 > here.x + visible || y1 < here.y - visible || y0 > here.y + visible) return null;
     if (pts.length < 2) return null;
-    const [w, o] = ROAD_STYLE[st.kind] ?? [3, 0.5];
-    const d = pts.map((p, j) => `${j ? 'L' : 'M'}${(c + (p.x - here.x) * k).toFixed(1)} ${(c - (p.y - here.y) * k).toFixed(1)}`).join('');
-    return <Path key={i} d={d} stroke={C.text} strokeWidth={w * 0.8} opacity={o * 0.85} fill="none" strokeLinecap="round" strokeLinejoin="round" />;
+    const [sw, o] = ROAD_STYLE[st.kind] ?? [3, 0.5];
+    const d = pts.map((p, j) => `${j ? 'L' : 'M'}${(cx + (p.x - here.x) * k).toFixed(1)} ${(cy - (p.y - here.y) * k).toFixed(1)}`).join('');
+    return <Path key={i} d={d} stroke={C.text} strokeWidth={sw * 0.8} opacity={o * 0.85} fill="none" strokeLinecap="round" strokeLinejoin="round" />;
   });
 
-  // North marker sits on the ring and moves as you turn.
+  // North marker sits on the edge and moves as you turn.
   const nA = (-heading * Math.PI) / 180;
-  const nx = c + Math.sin(nA) * (c - 22), ny = c - Math.cos(nA) * (c - 22);
+  const dx = Math.sin(nA), dy = -Math.cos(nA);
+  const reach = round ? cx - 22 : Math.min((cx - 22) / Math.max(Math.abs(dx), 1e-3), (cy - 22) / Math.max(Math.abs(dy), 1e-3));
+  const nx = cx + dx * reach, ny = cy + dy * reach;
 
   return (
-    <Svg width={size} height={size}>
-      <Defs><ClipPath id="mm"><Circle cx={c} cy={c} r={c - 6} /></ClipPath></Defs>
+    <Svg width={w} height={h}>
+      <Defs><ClipPath id="mm">{round ? <Circle cx={cx} cy={cy} r={cx - 6} /> : <Rect x={6} y={6} width={w - 12} height={h - 12} />}</ClipPath></Defs>
       <G clipPath="url(#mm)">
-        <G rotation={-heading} origin={`${c}, ${c}`}>{roads}</G>
+        <G rotation={-heading} origin={`${cx}, ${cy}`}>{roads}</G>
       </G>
       {live.streets.length === 0 && (
-        <SvgText x={c} y={c + 60} fill={C.muted} fontSize={18} fontFamily={family('500', true).fontFamily} textAnchor="middle">
+        <SvgText x={cx} y={cy + 60} fill={C.muted} fontSize={18} fontFamily={family('500', true).fontFamily} textAnchor="middle">
           {live.status === 'denied' ? t.locationOff : t.mapLoading}
         </SvgText>
       )}
-      <Path d={`M${c} ${c - 18} l-15 30 15-8 15 8z`} fill={C.accent} />
-      {ring && <Circle cx={c} cy={c} r={c - 4} stroke={C.rule} strokeWidth={1.5} fill="none" />}
+      <Path d={`M${cx} ${cy - 18} l-15 30 15-8 15 8z`} fill={C.accent} />
+      {ring && (round
+        ? <Circle cx={cx} cy={cy} r={cx - 4} stroke={C.rule} strokeWidth={1.5} fill="none" />
+        : <Rect x={4} y={4} width={w - 8} height={h - 8} stroke={C.rule} strokeWidth={1.5} fill="none" />)}
       {ring && <Circle cx={nx} cy={ny} r={15} fill={C.bg} />}
       {ring && <SvgText x={nx} y={ny + 7} fill={C.accent} fontSize={20} fontFamily={family('600', true).fontFamily} fontWeight="600" textAnchor="middle">N</SvgText>}
     </Svg>
   );
 }
 
-export function MapBlock() {
+/** The map window's size on the HUD (the box, then the street name under it). */
+const MAP_W = 380, MAP_H = 260, MAP_TEXT = 70;
+
+/**
+ * The map: a box like the other windows, bottom left. Drag it, resize it, or
+ * say "big map" to have it fill most of the view (time stays on top), "small
+ * map" to put it back, "zoom map in/out" to see less or more around you.
+ * window={false}: a plain copy (the phone's own screen), not a movable window.
+ */
+export function MapBlock({ window: asWindow = true }: { window?: boolean } = {}) {
   const live = useLive();
   const { t } = useSettings();
   const point = usePoint();
+  const view = useMapView();
   const facing = live.heading !== undefined ? t.facing(point(live.heading)) : '';
-  return (
-    <View style={{ alignItems: 'center', width: 300 }}>
-      {appleMapsAvailable ? <AppleMiniMap /> : <MiniMap />}
-      <HText numberOfLines={1} style={{ fontSize: T.small, fontWeight: '500', marginTop: 10 }}>
-        {live.street ?? (live.status === 'denied' ? t.turnOnLocation : t.findingStreet)}
-      </HText>
-      {/* Which way you're facing, e.g. "facing SW", on its own line so it isn't cut off. */}
-      {facing ? <HText numberOfLines={1} style={{ color: C.accent, fontSize: T.tiny, marginTop: 2 }}>{facing}</HText> : null}
+  const big = asWindow && view.big;
+  const zoomK = Math.pow(2, -view.zoom);
+  const w = big ? SCREEN.w - SCREEN.edge * 2 : MAP_W;
+  const h = big ? SCREEN.h - 250 - SCREEN.edge - MAP_TEXT : MAP_H;
+  // Apple Maps: how high up the camera is (lower = closer). OSM lines: metres across.
+  const altitude = 700 * zoomK * (h / MAP_H);
+  const metres = 420 * zoomK * (w / MAP_W);
+  const body = (
+    <View style={{ width: w, height: h + MAP_TEXT }}>
+      {appleMapsAvailable ? <AppleMiniMap width={w} height={h} altitude={altitude} /> : <MiniMap width={w} height={h} metresAcross={metres} />}
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', marginTop: 8, paddingHorizontal: 6 }}>
+        <HText numberOfLines={1} style={{ flexShrink: 1, fontSize: T.small, fontWeight: '500' }}>
+          {live.street ?? (live.status === 'denied' ? t.turnOnLocation : t.findingStreet)}
+        </HText>
+        {facing ? <HText numberOfLines={1} style={{ color: C.accent, fontSize: T.tiny, marginLeft: 12 }}>{facing}</HText> : null}
+      </View>
       {/* OpenStreetMap asks for credit where its street lines are drawn; Apple Maps shows its own. */}
-      {appleMapsAvailable ? null : <HText mono style={{ fontSize: 11, color: C.muted, opacity: 0.7, marginTop: 4, letterSpacing: 0.5 }}>© OpenStreetMap contributors</HText>}
+      {appleMapsAvailable ? null : <HText mono style={{ fontSize: 11, color: C.muted, opacity: 0.7, marginTop: 2, paddingHorizontal: 6, letterSpacing: 0.5 }}>© OpenStreetMap contributors</HText>}
+    </View>
+  );
+  if (!asWindow) return body;
+  // Big: fills the view under the time, from the bottom left corner up.
+  if (big) return <View style={{ position: 'absolute', left: 0, bottom: 0 }}>{body}</View>;
+  return (
+    <View style={{ position: 'absolute', left: 0, bottom: 0 }}>
+      <Movable id="map" anchor={{ left: SCREEN.edge, top: SCREEN.h - SCREEN.edge - MAP_H - MAP_TEXT }}>{body}</Movable>
     </View>
   );
 }

@@ -10,6 +10,7 @@ import { VoiceBar, ClockWeather, MicStatus, MapBlock } from './Widgets';
 import { useSettings } from '../settings/Settings';
 import { useCamera } from '../camera/Camera';
 import { useYouTube } from '../youtube/YouTube';
+import { toggleMapBig, getMapBig } from './mapView';
 import { GlassesMirror, mirrorSupported } from '../../modules/glasses-display';
 
 /**
@@ -86,7 +87,7 @@ export function PhoneRemote({ screenTitle, side, onKey }: { screenTitle: string;
             </View>
             <View style={{ marginHorizontal: 24, marginTop: 10 }}><VoiceBar /></View>
           </View>
-          <View style={{ marginHorizontal: 16, marginTop: 10 }}><MapBlock /></View>
+          <View style={{ marginHorizontal: 16, marginTop: 10, height: 330 * (boxW / 380), overflow: 'hidden' }}><View style={{ transformOrigin: 'top left', transform: [{ scale: boxW / 380 }] }}><MapBlock window={false} /></View></View>
           <HText style={{ color: C.muted, fontSize: 13, textAlign: 'center', marginTop: 16, marginHorizontal: 16 }}>{t.remotePortraitHint}</HText>
           <ScreenAdjust label={t.remoteAdjust} />
           <Pressable onPress={() => setKeys(k => !k)} style={{ alignSelf: 'center', paddingVertical: 12, paddingHorizontal: 20 }}>
@@ -136,6 +137,7 @@ function DragPad({ turn, onDragging }: { turn: number; onDragging?: (on: boolean
   const ytRef = React.useRef(yt);
   ytRef.current = yt;
   const grabbed = React.useRef<{ x: number; y: number } | null>(null);
+  const lastMapTap = React.useRef(0);
   const [width, setWidth] = React.useState(0);
   const k = width ? SCREEN.w / width : 1; // HUD pixels per phone pixel
   const kRef = React.useRef(k);
@@ -213,6 +215,18 @@ function DragPad({ turn, onDragging }: { turn: number; onDragging?: (on: boolean
       const d = drag.current;
       // A tap (no real movement) on the YouTube box is passed into it: pick a video, pause, play.
       onDragRef.current?.(false);
+      // Double-tap the map: big map, double-tap again: back in its box.
+      const tapped = Math.abs(gs.dx) < 6 && Math.abs(gs.dy) < 6 && !d?.pinch;
+      const onMap = d?.id === 'map' || (!d && getMapBig() && !!grabbed.current && grabbed.current.y > 240);
+      if (tapped && onMap) {
+        const now = Date.now();
+        if (now - lastMapTap.current < 350) { lastMapTap.current = 0; toggleMapBig(); }
+        else lastMapTap.current = now;
+        if (d) setPlace(d.id, d.start, false);
+        drag.current = null;
+        setActive(null);
+        return;
+      }
       if (d && !d.pinch && Math.abs(gs.dx) < 6 && Math.abs(gs.dy) < 6 && d.id.startsWith('youtube') && grabbed.current) {
         setPlace(d.id, d.start, false);
         const r = d.rect, border = 3 * (r.w / (r.w / d.start.scale)) ;
