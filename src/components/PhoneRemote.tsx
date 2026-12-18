@@ -46,6 +46,8 @@ export function PhoneRemote({ screenTitle, side, onKey }: { screenTitle: string;
   const [headH, setHeadH] = React.useState(120);
   const turn = useDeviceTurn();
   const [dragging, setDragging] = React.useState(false);
+  useWindowsVersion();
+  const shown = mainWindow('map');
   const measure = (e: { nativeEvent: { layout: { width: number; height: number } } }) => {
     const { width, height } = e.nativeEvent.layout;
     if (width > 0 && height > 0 && (!box || Math.abs(box.width - width) > 1 || Math.abs(box.height - height) > 1)) setBox({ width, height });
@@ -71,6 +73,18 @@ export function PhoneRemote({ screenTitle, side, onKey }: { screenTitle: string;
     const long = Math.max(phone.width, phone.height), short = Math.min(phone.width, phone.height);
     const copyW = Math.min(long - 40, (short - 20) * 16 / 9);
     const copyH = copyW * 9 / 16;
+    if (shown && shown.startsWith('youtube')) {
+      // Watching YouTube: the video goes wide and fills the sideways phone.
+      // As wide as fits while the whole video (16:9) stays in view.
+      const hh = short - 24, ww = Math.min(long - 24, hh * 16 / 9 * 0.95);
+      return (
+        <View style={rootStyle} onLayout={measure}>
+          <View style={{ position: 'absolute', left: (phone.width - ww) / 2, top: (phone.height - hh) / 2, width: ww, height: hh, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: `${turn}deg` }] }}>
+            <WindowCopy width={ww} maxHeight={hh} onDragging={setDragging} bare turn={turn} />
+          </View>
+        </View>
+      );
+    }
     return (
       <View style={rootStyle} onLayout={measure}>
         <View style={{ position: 'absolute', left: (phone.width - copyW) / 2, top: (phone.height - copyH) / 2, width: copyW, height: copyH, borderWidth: 1, borderColor: C.rule, transform: [{ rotate: `${turn}deg` }] }}>
@@ -355,7 +369,7 @@ function useDeviceTurn() {
  * bottom to make the window taller (on the glasses too), pinch to resize.
  * With no window open it shows the whole glasses view.
  */
-function WindowCopy({ width, maxHeight, onDragging, bare }: { width: number; maxHeight: number; onDragging: (on: boolean) => void; bare?: boolean }) {
+function WindowCopy({ width, maxHeight, onDragging, bare, turn = 0 }: { width: number; maxHeight: number; onDragging: (on: boolean) => void; bare?: boolean; turn?: number }) {
   useWindowsVersion();
   const canvas = useCanvas();
   const yt = useYouTube();
@@ -391,8 +405,8 @@ function WindowCopy({ width, maxHeight, onDragging, bare }: { width: number; max
 
   const cam = useCamera();
   const camZoomStart = React.useRef(0);
-  const live = React.useRef({ id, rect, k, yt, canvas, onDragging, cam });
-  live.current = { id, rect, k, yt, canvas, onDragging, cam };
+  const live = React.useRef({ id, rect, k, yt, canvas, onDragging, cam, turn });
+  live.current = { id, rect, k, yt, canvas, onDragging, cam, turn };
   const g = React.useRef<{ mode: 'page' | 'height'; start: ReturnType<typeof placeOf>; rect: typeof rect; lastDy: number; x: number; y: number; pinch?: { dist: number; start: ReturnType<typeof placeOf>; rect: typeof rect } } | null>(null);
   const [handleOn, setHandleOn] = React.useState(false);
 
@@ -410,8 +424,10 @@ function WindowCopy({ width, maxHeight, onDragging, bare }: { width: number; max
       if (mode === 'height') setHandleOn(true);
       L.onDragging(true);
     },
-    onPanResponderMove: (e, gs) => {
+    onPanResponderMove: (e, gs0) => {
       const L = live.current, d = g.current;
+      // Shown turned with a sideways phone: turn the finger's movement back.
+      const gs = L.turn === 90 ? { dx: gs0.dy, dy: -gs0.dx } : L.turn === -90 ? { dx: -gs0.dy, dy: gs0.dx } : gs0;
       if (!d || !L.id) return;
       const id = L.id;
       const touches = e.nativeEvent.touches;
