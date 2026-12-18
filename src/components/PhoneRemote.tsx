@@ -38,8 +38,19 @@ export function PhoneRemote({ screenTitle, side, onKey }: { screenTitle: string;
   // A live copy of the glasses on the phone; the buttons stay a tap away.
   const [keys, setKeys] = React.useState(!mirrorSupported);
   // The phone's layout stays upright; only the copy of the glasses turns when the phone does.
+  // Measure the phone's own screen: while the glasses are plugged in, the window size
+  // React Native reports can be the glasses' screen, which pushed everything off the phone.
   const win = useWindowDimensions();
+  const [box, setBox] = React.useState<{ width: number; height: number } | null>(null);
+  const [headH, setHeadH] = React.useState(120);
   const turn = useDeviceTurn();
+  const measure = (e: { nativeEvent: { layout: { width: number; height: number } } }) => {
+    const { width, height } = e.nativeEvent.layout;
+    if (width > 0 && height > 0 && (!box || Math.abs(box.width - width) > 1 || Math.abs(box.height - height) > 1)) setBox({ width, height });
+  };
+  const rootStyle = { position: 'absolute' as const, left: 0, top: 0, right: 0, bottom: 0, backgroundColor: C.bg };
+  if (mirrorSupported && !box) return <View style={rootStyle} onLayout={measure} />;
+  const phone = box ?? { width: Math.min(win.width, win.height), height: Math.max(win.width, win.height) };
   const [dragging, setDragging] = React.useState(false);
   const buttons = (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
@@ -56,12 +67,12 @@ export function PhoneRemote({ screenTitle, side, onKey }: { screenTitle: string;
   );
   if (mirrorSupported && turn !== 0) {
     // Phone held sideways: the copy fills the phone, turned to stay upright.
-    const long = Math.max(win.width, win.height), short = Math.min(win.width, win.height);
+    const long = Math.max(phone.width, phone.height), short = Math.min(phone.width, phone.height);
     const copyW = Math.min(long - 40, (short - 20) * 16 / 9);
     const copyH = copyW * 9 / 16;
     return (
-      <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: C.bg }}>
-        <View style={{ position: 'absolute', left: (win.width - copyW) / 2, top: (win.height - copyH) / 2, width: copyW, height: copyH, borderWidth: 1, borderColor: C.rule, transform: [{ rotate: `${turn}deg` }] }}>
+      <View style={rootStyle} onLayout={measure}>
+        <View style={{ position: 'absolute', left: (phone.width - copyW) / 2, top: (phone.height - copyH) / 2, width: copyW, height: copyH, borderWidth: 1, borderColor: C.rule, transform: [{ rotate: `${turn}deg` }] }}>
           <GlassesMirror style={{ flex: 1 }} />
           <DragPad turn={turn} />
         </View>
@@ -69,29 +80,27 @@ export function PhoneRemote({ screenTitle, side, onKey }: { screenTitle: string;
     );
   }
   if (mirrorSupported) {
-    // Upright phone: its own upright layout. Time and "Say Yo Banana" on top, the
-    // window that's open on the glasses below them, as tall as you stretch it.
-    // Scroll down for the map, screen position and buttons.
-    // One frame fills the first screen: time and "Say Yo Banana" at its top, the
-    // open window under them. Scroll down for the map, screen position and buttons.
-    const top = 48, bottom = 16, side = 8;
-    const frameW = win.width - side * 2, frameH = win.height - top - bottom;
-    const headH = 96;
-    const boxW = win.width - 32;
+    // Upright phone: one frame fills the first screen, with the time and "Say Yo Banana"
+    // at its top and the open window under them. Scroll down for the map, screen
+    // position and buttons. The frame stays clear of the camera notch and home bar.
+    const top = 58, bottom = 30, side = 10;
+    const frameW = phone.width - side * 2, frameH = phone.height - top - bottom;
+    const mapW = phone.width - 32, mapH = Math.round(mapW * 260 / 380);
     return (
-      <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: C.bg }}>
+      <View style={rootStyle} onLayout={measure}>
         <ScrollView scrollEnabled={!dragging} contentContainerStyle={{ paddingBottom: 60 }}>
-          <View style={{ height: win.height, paddingTop: top, paddingHorizontal: side }}>
+          <View style={{ height: phone.height, paddingTop: top, paddingHorizontal: side }}>
             <View style={{ width: frameW, height: frameH, borderWidth: 1, borderColor: C.accent, overflow: 'hidden' }}>
-              <View style={{ height: headH, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingTop: 10, paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: C.rule }}>
-                <ClockWeather fontSize={18} />
+              <View onLayout={e => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && Math.abs(h - headH) > 1) setHeadH(h); }}
+                style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingTop: 12, paddingBottom: 14, paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: C.rule }}>
+                <View style={{ flexShrink: 1, paddingRight: 8 }}><ClockWeather fontSize={17} /></View>
                 <View style={{ marginTop: 4 }}><MicStatus fontSize={12} /></View>
               </View>
-              <WindowCopy width={frameW - 2} maxHeight={frameH - headH - 2} onDragging={setDragging} bare />
+              <WindowCopy width={frameW - 2} maxHeight={Math.max(120, frameH - headH - 2)} onDragging={setDragging} bare />
               <View pointerEvents="none" style={{ position: 'absolute', left: 12, right: 12, bottom: 12 }}><VoiceBar /></View>
             </View>
           </View>
-          <View style={{ marginHorizontal: 16, marginTop: 10, height: 330 * (boxW / 380), overflow: 'hidden' }}><View style={{ transformOrigin: 'top left', transform: [{ scale: boxW / 380 }] }}><MapBlock window={false} /></View></View>
+          <View style={{ marginHorizontal: 16, marginTop: 14 }}><MapBlock window={false} width={mapW} height={mapH} /></View>
           <HText style={{ color: C.muted, fontSize: 13, textAlign: 'center', marginTop: 16, marginHorizontal: 16 }}>{t.remotePortraitHint}</HText>
           <ScreenAdjust label={t.remoteAdjust} />
           <Pressable onPress={() => setKeys(k => !k)} style={{ alignSelf: 'center', paddingVertical: 12, paddingHorizontal: 20 }}>
@@ -340,16 +349,18 @@ function WindowCopy({ width, maxHeight, onDragging, bare }: { width: number; max
   // stretching it by hand (it gets narrower and taller on the glasses too).
   const sized = React.useRef<string | null>(null);
   React.useEffect(() => {
-    if (!id || !id.startsWith('youtube') || yt?.state.mode !== 'browse' || sized.current === id) return;
+    const key = `${id}:${Math.round(width)}x${Math.round(maxHeight)}`;
+    if (!id || !id.startsWith('youtube') || yt?.state.mode !== 'browse' || sized.current === key) return;
     const r = rectOf(id);
     if (!r) return;
-    sized.current = id;
+    sized.current = key;
     const p = placeOf(id);
     const want = maxHeight / width; // height per width that fills the box
     const baseW = r.w / p.scale, plain = r.h / p.scale - (p.extra ?? 0);
-    if (plain + (p.extra ?? 0) >= want * baseW - 2) return; // already tall enough
+    // Fit the box both ways: taller if it's short, shorter if an earlier size left it too tall.
+    if (Math.abs(plain + (p.extra ?? 0) - want * baseW) < 2) return;
     const extra = Math.max(0, want * baseW - plain);
-    const scale = Math.max(0.5, Math.min(p.scale, (SCREEN.h - 20) / (want * baseW)));
+    const scale = Math.max(0.5, Math.min(Math.max(p.scale, 1), (SCREEN.h - 20) / (plain + extra)));
     setPlace(id, { ...p, scale, extra });
   }, [id, maxHeight, width, yt?.state.mode]);
 

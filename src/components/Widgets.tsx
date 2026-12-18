@@ -152,7 +152,7 @@ const MAP_W = 380, MAP_H = 260, MAP_TEXT = 70;
  * map" to put it back, "zoom map in/out" to see less or more around you.
  * window={false}: a plain copy (the phone's own screen), not a movable window.
  */
-export function MapBlock({ window: asWindow = true }: { window?: boolean } = {}) {
+export function MapBlock({ window: asWindow = true, width, height }: { window?: boolean; width?: number; height?: number } = {}) {
   const live = useLive();
   const { t } = useSettings();
   const point = usePoint();
@@ -160,8 +160,9 @@ export function MapBlock({ window: asWindow = true }: { window?: boolean } = {})
   const facing = live.heading !== undefined ? t.facing(point(live.heading)) : '';
   const big = asWindow && view.big;
   const zoomK = Math.pow(2, -view.zoom);
-  const w = big ? SCREEN.w - SCREEN.edge * 2 : MAP_W;
-  const h = big ? SCREEN.h - 250 - SCREEN.edge - MAP_TEXT : MAP_H;
+  // A copy with its own size (the phone's map) is a flat rectangle of that size.
+  const w = width ?? (big ? SCREEN.w - SCREEN.edge * 2 : MAP_W);
+  const h = height ?? (big ? SCREEN.h - 250 - SCREEN.edge - MAP_TEXT : MAP_H);
   // Apple Maps: how high up the camera is (lower = closer). OSM lines: metres across.
   const altitude = 700 * zoomK * (h / MAP_H);
   const metres = 420 * zoomK * (w / MAP_W);
