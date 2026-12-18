@@ -155,6 +155,8 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   const lastWeather = React.useRef<{ t: number; lat: number; lon: number } | null>(null);
   const lastStreets = React.useRef<{ lat: number; lon: number } | null>(null);
   const loadingStreets = React.useRef(false);
+  const lastGeo = React.useRef<{ t: number; lat: number; lon: number } | null>(null);
+  const geoStreet = React.useRef<string | undefined>(undefined);
 
   React.useEffect(() => {
     let posSub: Location.LocationSubscription | undefined;
@@ -164,9 +166,28 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
     const onPosition = async (lat: number, lon: number) => {
       setLive(l => {
         const here = l.mapCenter ? toMetres(l.mapCenter, { lat, lon }) : { x: 0, y: 0 };
-        const street = nearestStreetName(l.streets, here) ?? l.street;
+        const street = nearestStreetName(l.streets, here) ?? geoStreet.current ?? l.street;
         return { ...l, status: 'ok', coords: { lat, lon }, street };
       });
+
+      // The phone's own map service names the street quickly (Apple Maps on iPhone),
+      // while the street lines are still loading or if they don't name it.
+      const g = lastGeo.current;
+      const now0 = Date.now();
+      if (Platform.OS !== 'web' && (!g || (now0 - g.t > 20_000 && Math.hypot(toMetres(g, { lat, lon }).x, toMetres(g, { lat, lon }).y) > 40))) {
+        lastGeo.current = { t: now0, lat, lon };
+        Location.reverseGeocodeAsync({ latitude: lat, longitude: lon })
+          .then(r => {
+            const name = r?.[0]?.street;
+            if (!name || cancelled) return;
+            geoStreet.current = name;
+            setLive(l => {
+              const here = l.mapCenter && l.coords ? toMetres(l.mapCenter, l.coords) : null;
+              return here && nearestStreetName(l.streets, here) ? l : { ...l, street: name };
+            });
+          })
+          .catch(() => {});
+      }
 
       const now = Date.now();
       const w = lastWeather.current;

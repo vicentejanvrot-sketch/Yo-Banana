@@ -144,9 +144,11 @@ export function MapBlock() {
       {appleMapsAvailable ? <AppleMiniMap /> : <MiniMap />}
       <HText numberOfLines={1} style={{ fontSize: T.small, fontWeight: '500', marginTop: 10 }}>
         {live.street ?? (live.status === 'denied' ? t.turnOnLocation : t.findingStreet)}
-        {facing ? <HText style={{ color: C.accent, fontSize: T.small }}>{'  '}{facing}</HText> : null}
       </HText>
-      <HText mono style={{ fontSize: 11, color: C.muted, opacity: 0.7, marginTop: 4, letterSpacing: 0.5 }}>© OpenStreetMap contributors</HText>
+      {/* Which way you're facing, e.g. "facing SW", on its own line so it isn't cut off. */}
+      {facing ? <HText numberOfLines={1} style={{ color: C.accent, fontSize: T.tiny, marginTop: 2 }}>{facing}</HText> : null}
+      {/* OpenStreetMap asks for credit where its street lines are drawn; Apple Maps shows its own. */}
+      {appleMapsAvailable ? null : <HText mono style={{ fontSize: 11, color: C.muted, opacity: 0.7, marginTop: 4, letterSpacing: 0.5 }}>© OpenStreetMap contributors</HText>}
     </View>
   );
 }

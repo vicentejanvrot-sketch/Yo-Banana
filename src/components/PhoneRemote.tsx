@@ -1,12 +1,14 @@
 import React from 'react';
-import { PanResponder, Pressable, ScrollView, View } from 'react-native';
+import { PanResponder, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { SCREEN } from '../theme';
+import { useCanvas, nudgeCanvas, scaleCanvas, resetCanvas } from './Canvas';
 import { windowAt, rectOf, placeOf, setPlace, useWindowsVersion } from './Movable';
 import { C } from '../theme';
 import { HText } from './Primitives';
 import { VoiceBar } from './Widgets';
 import { useSettings } from '../settings/Settings';
 import { useCamera } from '../camera/Camera';
+import { useYouTube } from '../youtube/YouTube';
 import { GlassesMirror, mirrorSupported } from '../../modules/glasses-display';
 
 /**
@@ -33,6 +35,10 @@ export function PhoneRemote({ screenTitle, side, onKey }: { screenTitle: string;
   const rec = !!cam?.state.recording;
   // A live copy of the glasses on the phone; the buttons stay a tap away.
   const [keys, setKeys] = React.useState(!mirrorSupported);
+  // Upright phone: the copy is as wide as the phone. Sideways: as big as fits the height.
+  const win = useWindowDimensions();
+  const sideways = win.width > win.height;
+  const copyW = sideways ? Math.min(win.width - 40, (win.height - 60) * 16 / 9) : win.width;
   const buttons = (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
       <Key label={t.remotePhoto} primary onPress={() => onKey('photo')} />
@@ -50,11 +56,12 @@ export function PhoneRemote({ screenTitle, side, onKey }: { screenTitle: string;
     return (
       <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: C.bg }}>
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: keys ? 'flex-start' : 'center', paddingTop: keys ? 60 : 0, paddingBottom: 40 }}>
-          <View style={{ width: '100%', aspectRatio: 16 / 9, borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.rule }}>
+          <View style={{ width: copyW, aspectRatio: 16 / 9, alignSelf: 'center', marginTop: sideways ? 20 : 0, borderWidth: sideways ? 1 : 0, borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.rule }}>
             <GlassesMirror style={{ flex: 1 }} />
             <DragPad />
           </View>
           <HText style={{ color: C.muted, fontSize: 13, textAlign: 'center', marginTop: 8, marginHorizontal: 16 }}>{t.remoteDragHint}</HText>
+          <ScreenAdjust label={t.remoteAdjust} />
           <View style={{ minHeight: 60, justifyContent: 'center', marginHorizontal: 24, marginTop: 10 }}>
             <VoiceBar />
           </View>
@@ -87,12 +94,33 @@ export function PhoneRemote({ screenTitle, side, onKey }: { screenTitle: string;
  * Touch layer over the phone's copy of the glasses. Press a window and drag
  * to move it; start near its bottom corners to resize it instead.
  */
+/** At most one window update per screen refresh, so dragging stays smooth. */
+let pendingFrame: (() => void) | null = null;
+function frame(f: () => void) {
+  const first = !pendingFrame;
+  pendingFrame = f;
+  if (first) requestAnimationFrame(() => { const g = pendingFrame; pendingFrame = null; g?.(); });
+}
+
 function DragPad() {
   useWindowsVersion();
+  const yt = useYouTube();
+  const ytRef = React.useRef(yt);
+  ytRef.current = yt;
+  const grabbed = React.useRef<{ x: number; y: number } | null>(null);
   const [width, setWidth] = React.useState(0);
   const k = width ? SCREEN.w / width : 1; // HUD pixels per phone pixel
   const kRef = React.useRef(k);
   kRef.current = k;
+  // The whole picture may be nudged or shrunk ("move screen up"): undo that to find the window.
+  const canvas = useCanvas();
+  const cRef = React.useRef(canvas);
+  cRef.current = canvas;
+  const toHud = (px: number, py: number) => {
+    const c = cRef.current, kk = kRef.current;
+    return { x: (px * kk - SCREEN.w / 2 - c.dx) / c.scale + SCREEN.w / 2, y: (py * kk - SCREEN.h / 2 - c.dy) / c.scale + SCREEN.h / 2 };
+  };
+  const toPhone = (x: number, y: number) => ({ x: ((x - SCREEN.w / 2) * canvas.scale + SCREEN.w / 2 + canvas.dx) / k, y: ((y - SCREEN.h / 2) * canvas.scale + SCREEN.h / 2 + canvas.dy) / k });
   const drag = React.useRef<{ id: string; mode: 'move' | 'size-r' | 'size-l'; start: { dx: number; dy: number; scale: number }; rect: { x: number; y: number; w: number; h: number } } | null>(null);
   const [active, setActive] = React.useState<string | null>(null);
 
@@ -100,7 +128,8 @@ function DragPad() {
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: () => true,
     onPanResponderGrant: e => {
-      const x = e.nativeEvent.locationX * kRef.current, y = e.nativeEvent.locationY * kRef.current;
+      const { x, y } = toHud(e.nativeEvent.locationX, e.nativeEvent.locationY);
+      grabbed.current = { x, y };
       const id = windowAt(x, y);
       const rect = id ? rectOf(id) : null;
       if (!id || !rect) { drag.current = null; return; }
@@ -114,9 +143,9 @@ function DragPad() {
     onPanResponderMove: (_e, g) => {
       const d = drag.current;
       if (!d) return;
-      const dx = g.dx * kRef.current, dy = g.dy * kRef.current;
+      const dx = (g.dx * kRef.current) / cRef.current.scale, dy = (g.dy * kRef.current) / cRef.current.scale;
       if (d.mode === 'move') {
-        setPlace(d.id, { ...d.start, dx: d.start.dx + dx, dy: d.start.dy + dy }, false);
+        frame(() => setPlace(d.id, { ...d.start, dx: d.start.dx + dx, dy: d.start.dy + dy }, false));
         return;
       }
       // Resize from a bottom corner: the opposite top corner stays put.
@@ -125,10 +154,22 @@ function DragPad() {
       const scale = d.start.scale * (w / d.rect.w);
       const baseW = d.rect.w / d.start.scale;
       const left = d.mode === 'size-r' ? d.rect.x : d.rect.x + d.rect.w - baseW * scale;
-      setPlace(d.id, { scale, dx: d.start.dx + (left - d.rect.x), dy: d.start.dy }, false);
+      frame(() => setPlace(d.id, { scale, dx: d.start.dx + (left - d.rect.x), dy: d.start.dy }, false));
     },
-    onPanResponderRelease: () => {
+    onPanResponderRelease: (_e, gs) => {
+      const g = pendingFrame; pendingFrame = null; g?.();
       const d = drag.current;
+      // A tap (no real movement) on the YouTube box is passed into it: pick a video, pause, play.
+      if (d && Math.abs(gs.dx) < 6 && Math.abs(gs.dy) < 6 && d.id.startsWith('youtube') && grabbed.current) {
+        setPlace(d.id, d.start, false);
+        const r = d.rect, border = 3 * (r.w / (r.w / d.start.scale)) ;
+        const vw = r.w - border * 2, vh = (vw * 9) / 16;
+        const fy = (grabbed.current.y - r.y - border) / vh;
+        if (fy <= 1) ytRef.current?.tap((grabbed.current.x - r.x - border) / vw, fy);
+        drag.current = null;
+        setActive(null);
+        return;
+      }
       if (d) setPlace(d.id, placeOf(d.id));
       drag.current = null;
       setActive(null);
@@ -144,8 +185,31 @@ function DragPad() {
       {...pan.panHandlers}
     >
       {r && width ? (
-        <View pointerEvents="none" style={{ position: 'absolute', left: r.x / k, top: r.y / k, width: r.w / k, height: r.h / k, borderWidth: 2, borderColor: C.accent }} />
+        <View pointerEvents="none" style={{ position: 'absolute', left: toPhone(r.x, r.y).x, top: toPhone(r.x, r.y).y, width: (r.w * canvas.scale) / k, height: (r.h * canvas.scale) / k, borderWidth: 2, borderColor: C.accent }} />
       ) : null}
+    </View>
+  );
+}
+
+/** Nudges the whole picture on the glasses, for the part of the view you see best. */
+function ScreenAdjust({ label }: { label: string }) {
+  const b = (text: string, onPress: () => void) => (
+    <Pressable key={text} onPress={onPress} style={({ pressed }) => ({ minWidth: 44, paddingVertical: 10, paddingHorizontal: 12, margin: 4, alignItems: 'center', borderWidth: 1, borderColor: C.rule, backgroundColor: pressed ? 'rgba(242,238,227,0.12)' : 'transparent' })}>
+      <HText style={{ fontSize: 18, fontWeight: '600' }}>{text}</HText>
+    </Pressable>
+  );
+  return (
+    <View style={{ alignItems: 'center', marginTop: 14 }}>
+      <HText mono style={{ color: C.muted, fontSize: 12, letterSpacing: 2 }}>{label.toUpperCase()}</HText>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', marginTop: 6 }}>
+        {b('▲', () => nudgeCanvas('up'))}
+        {b('▼', () => nudgeCanvas('down'))}
+        {b('◀', () => nudgeCanvas('left'))}
+        {b('▶', () => nudgeCanvas('right'))}
+        {b('−', () => scaleCanvas(1 / 1.05))}
+        {b('+', () => scaleCanvas(1.05))}
+        {b('↺', () => resetCanvas())}
+      </View>
     </View>
   );
 }

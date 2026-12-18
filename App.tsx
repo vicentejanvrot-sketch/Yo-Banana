@@ -17,6 +17,7 @@ import { AskProvider, useAsk } from './src/ask/Ask';
 import { reach } from './src/voice/reach';
 import { YouTubeProvider, useYouTube } from './src/youtube/YouTube';
 import type { Action, Corner, Pane } from './src/voice/commands';
+import { useCanvas, nudgeCanvas, scaleCanvas, resetCanvas } from './src/components/Canvas';
 import { ScreenIdCtx, moveMain, resizeMain, resetWindows, type Spot } from './src/components/Movable';
 import { setCompassShown } from './src/components/compassShown';
 import { CameraProvider, CameraLayer, useCamera, type CamSlot } from './src/camera/Camera';
@@ -107,6 +108,7 @@ function Hud() {
   const onGlasses = glassesSupported && glasses.connected;
 
   const { width, height } = useWindowDimensions();
+  const canvas = useCanvas();
   const scale = Math.min(width / SCREEN.w, height / SCREEN.h);
   const [index, setIndex] = useState(0);
   const [showLabel, setShowLabel] = useState(true);
@@ -136,7 +138,8 @@ function Hud() {
   const remote = onGlasses && !settingsOpen;
   useEffect(() => {
     if (Platform.OS === 'web') return;
-    const lock = remote ? ScreenOrientation.OrientationLock.PORTRAIT_UP : ScreenOrientation.OrientationLock.LANDSCAPE;
+    // With the glasses on their own screen, the phone turns freely (upright or sideways).
+    const lock = remote ? ScreenOrientation.OrientationLock.DEFAULT : ScreenOrientation.OrientationLock.LANDSCAPE;
     ScreenOrientation.lockAsync(lock).catch(() => {});
   }, [remote]);
 
@@ -173,6 +176,11 @@ function Hud() {
     if (a.id === 'winBigger') { resizeMain(1.2); return; }
     if (a.id === 'winSmaller') { resizeMain(1 / 1.2); return; }
     if (a.id === 'winReset') { resetWindows(); return; }
+    // The whole picture: "move screen up", "screen smaller", "reset screen".
+    if (a.id === 'canvasMove' && a.nudge) { nudgeCanvas(a.nudge, 2); return; }
+    if (a.id === 'canvasBigger') { scaleCanvas(1.05); return; }
+    if (a.id === 'canvasSmaller') { scaleCanvas(1 / 1.05); return; }
+    if (a.id === 'canvasReset') { resetCanvas(); return; }
     if (a.id === 'compassOn') { setCompassShown(true); return; }
     if (a.id === 'compassOff') { setCompassShown(false); return; }
     // Side view / full view: the whole HUD shrinks into a corner, or fills the glasses again.
@@ -298,6 +306,8 @@ function Hud() {
 
   const hud = (
     <View style={{ width: SCREEN.w, height: SCREEN.h, backgroundColor: C.bg, overflow: 'hidden' }}>
+      {/* "move screen up" / "screen smaller": the whole picture, nudged to the part of the glasses you see best. */}
+      <View style={{ width: SCREEN.w, height: SCREEN.h, transform: [{ translateX: canvas.dx }, { translateY: canvas.dy }, { scale: canvas.scale }] }}>
       <View style={[{ width: SCREEN.w, height: SCREEN.h, backgroundColor: C.bg, overflow: 'hidden' }, sideStyle as any]}>
         {/* Full camera: drawn first, so the clock, map and the rest sit on top of the picture. */}
         <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, zIndex: camSlot === 'full' ? 0 : 2 }}>
@@ -323,6 +333,7 @@ function Hud() {
             </HText>
           </View>
         )}
+      </View>
       </View>
     </View>
   );
