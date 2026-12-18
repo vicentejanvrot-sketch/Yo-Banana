@@ -86,7 +86,8 @@ export function windowAt(x: number, y: number): string | null {
 export function mainWindow(skip?: string): string | null {
   let best: string | null = null, area = 0;
   for (const id of mounted.keys()) {
-    if (id === skip) continue;
+    // The time and "Say Yo Banana" can be moved, but they're never the open window.
+    if (id === skip || id === 'clock' || id === 'mic') continue;
     const r = rectOf(id);
     if (r && r.w * r.h > area) { area = r.w * r.h; best = id; }
   }
