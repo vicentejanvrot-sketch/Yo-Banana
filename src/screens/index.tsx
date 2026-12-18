@@ -7,6 +7,9 @@ import { HText, Panel, SayHint, DifferentTag, Label } from '../components/Primit
 import { Icon } from '../components/Icon';
 import { ClockWeather, CompassStrip, MapBlock, MicStatus, AppDock, NowPlaying, MessageBanner, CallBanner, SafetyNote } from '../components/Widgets';
 import { PhotosPanel } from '../components/PhotosPanel';
+import { SpotifyWindow } from '../spotify/SpotifyWindow';
+/** About how tall the Spotify window is, for where it starts before it's moved. */
+const SPOTIFY_H = 330;
 import { YouTubeBox, YouTubeIdle } from '../youtube/YouTubeView';
 import { useYouTube } from '../youtube/YouTube';
 import { TravelPanel, FeedsPanel, MailReadPanel, MailPanel, BrowserPanel, AskAIPanel, VideoCorner, PanelPill } from '../components/Panels';
@@ -42,8 +45,8 @@ export const SCREENS: ScreenDef[] = [
       topRight={<View><CallBanner /><DifferentTag text="APPLE'S OWN CALL SCREEN" style={{ top: -16, left: 20 }} /></View>}
       bottomRight={<View><MessageBanner /><DifferentTag text="APPLE'S OWN BANNER" style={{ top: -16, left: 20 }} /></View>} /> },
 
-  { id: '04-music', title: 'Music while walking', sub: 'Music plays in the background. Spotify never opens, so your view stays clear.', mode: 'Walking',
-    render: () => <HudFrame {...base} topRight={<MicStatus />} bottomRight={<NowPlaying />} /> },
+  { id: '04-music', title: 'Spotify', sub: 'What’s playing on your Spotify, in a window. Spotify keeps playing in the background.', mode: 'Walking',
+    render: () => <HudFrame {...base} topRight={<MicStatus />} overlay={<View style={{ position: 'absolute', right: SCREEN.edge + 4, top: SCREEN.h - SCREEN.edge - 10 - SPOTIFY_H }}><Movable id="spotify" anchor={{ right: SCREEN.edge + 4, top: SCREEN.h - SCREEN.edge - 10 - SPOTIFY_H }}><SpotifyWindow /></Movable></View>} /> },
 
   { id: '05-youtube-corner', title: 'YouTube', sub: 'YouTube plays in a box inside Yo Banana, so the glasses view never gets taken over.', mode: 'Walking',
     render: () => <YouTubeScreen /> },
