@@ -115,6 +115,15 @@ export function resetWindows() {
   save();
 }
 
+/** Re-renders only when this one window's place changes (smooth dragging). */
+function usePlace(id: string): Place {
+  return React.useSyncExternalStore(
+    l => { listeners.add(l); return () => { listeners.delete(l); }; },
+    () => places[id] ?? HOME,
+    () => places[id] ?? HOME,
+  );
+}
+
 export function useWindowsVersion() {
   return React.useSyncExternalStore(
     l => { listeners.add(l); return () => { listeners.delete(l); }; },
@@ -128,7 +137,7 @@ export function useWindowsVersion() {
  * the window is moved and scaled from there.
  */
 export function Movable({ id, anchor, fixed, children }: { id: string; anchor: Anchor; fixed?: boolean; children: React.ReactNode }) {
-  useWindowsVersion();
+  const placed = usePlace(id);
   const [size, setSize] = React.useState<{ w: number; h: number } | null>(null);
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
@@ -138,10 +147,9 @@ export function Movable({ id, anchor, fixed, children }: { id: string; anchor: A
     if (!size || fixed) return;
     const x = anchor.left !== undefined ? anchor.left : SCREEN.w - (anchor.right ?? 0) - size.w;
     mounted.set(id, { x, y: anchor.top, w: size.w, h: size.h });
-    notify();
-    return () => { mounted.delete(id); notify(); };
+    return () => { mounted.delete(id); };
   }, [id, fixed, size?.w, size?.h, anchor.left, anchor.right, anchor.top]);
-  const p = fixed ? HOME : placeOf(id);
+  const p = fixed ? HOME : placed;
   const moved = p.dx || p.dy || p.scale !== 1;
   return (
     <View

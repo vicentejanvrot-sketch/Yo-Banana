@@ -10,13 +10,21 @@ import { Platform } from 'react-native';
 import type { Lang, Strings } from '../i18n';
 
 /** What to do: show a screen, and/or change the wake phrase ("setWake"). */
-export type Action = { screen?: string; doing: string; setWake?: string; id?: CommandId; url?: string; index?: number; question?: string; comms?: Comms; pip?: string; query?: string; corner?: Corner; spot?: Spot; pane?: Pane; side?: 'left' | 'right' };
+export type Action = { screen?: string; doing: string; setWake?: string; id?: CommandId; url?: string; index?: number; question?: string; comms?: Comms; pip?: string; query?: string; corner?: Corner; spot?: Spot; nudge?: 'up' | 'down' | 'left' | 'right'; pane?: Pane; side?: 'left' | 'right' };
 
 /** What a half of the split screen can show. */
 export type Pane = 'youtube' | 'feeds' | 'ask' | 'travel' | 'photos' | 'mail' | 'camera';
 
 /** Where "move window to …" puts the window. */
 export type Spot = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'center' | 'left' | 'right' | 'top' | 'bottom';
+
+export function nudgeIn(raw: string): 'up' | 'down' | 'left' | 'right' {
+  const s = ` ${tidy(raw)} `;
+  if (/\b(?:left|gauche|izquierda|esquerda)\b/.test(s)) return 'left';
+  if (/\b(?:right|droite|derecha|direita)\b/.test(s)) return 'right';
+  if (/\b(?:down|lower|bas|descend\w*|abajo|baja\w*|baixo|desce\w*)\b/.test(s)) return 'down';
+  return 'up';
+}
 
 export function spotIn(raw: string): Spot {
   const s = ` ${tidy(raw)} `;
@@ -58,7 +66,7 @@ export type CommandId =
   | 'music' | 'mail' | 'messages' | 'ask' | 'apps' | 'settings' | 'photosApp' | 'photos' | 'openApp' | 'feedPlay' | 'feedNext' | 'feedPrev' | 'feedClose'
   | 'feedSeen' | 'feedLike' | 'feedLater' | 'feedUnmark' | 'feedMore' | 'feedLess' | 'call' | 'text'
   | 'ytPlay' | 'ytPause' | 'ytResume' | 'ytNext' | 'ytPrev' | 'ytClose' | 'ytBigger' | 'ytSmaller'
-  | 'camera' | 'camPhoto' | 'camRecord' | 'camStop' | 'camFull' | 'camSmall' | 'camZoomIn' | 'camZoomOut' | 'compassOn' | 'compassOff' | 'winMove' | 'winBigger' | 'winSmaller' | 'winReset' | 'sideView' | 'fullView' | 'split' | 'splitSet';
+  | 'camera' | 'camPhoto' | 'camRecord' | 'camStop' | 'camFull' | 'camSmall' | 'camZoomIn' | 'camZoomOut' | 'compassOn' | 'compassOff' | 'winMove' | 'winBigger' | 'winSmaller' | 'winReset' | 'canvasMove' | 'canvasBigger' | 'canvasSmaller' | 'canvasReset' | 'sideView' | 'fullView' | 'split' | 'splitSet';
 
 export type Aliases = Record<string, string[]>;
 
@@ -129,6 +137,31 @@ const RULES: Rule[] = [
     es: '(?:empieza|comienza|inicia)(?:r)? (?:a )?(?:grabar|(?:un |el )?video)|graba(?:r)? (?:un )?video|graba(?:r)?(?: esto)?|filma(?:r)?(?: esto)?',
     pt: '(?:comeca[r]?|inicia[r]?) (?:a )?(?:gravar|(?:um |o )?video)|grava[r]? (?:um )?video|grava[r]?(?: isso)?|filma[r]?(?: isso)?',
   } },
+  // The whole picture on the glasses: nudged to where you see best, or resized.
+  { id: 'canvasReset', screen: '', doing: 'doCanvasReset', words: {
+    en: '(?:reset|center|centre) (?:the )?(?:screen|canvas|everything|display|whole view|picture|hud)|(?:the )?(?:screen|canvas|everything|display|whole view|picture|hud) (?:back to normal|reset)|put (?:the )?(?:screen|canvas|everything|display|whole view|picture|hud) back',
+    fr: '(?:recentre[rz]?|reinitialise[rz]?) (?:l |le |la )?(?:ecran|image|tout)|ecran normal',
+    es: '(?:centra|restablece)(?:r)? (?:la )?(?:pantalla|imagen|todo)|pantalla normal',
+    pt: '(?:centraliza|redefin(?:e|ir))(?:r)? (?:a )?(?:tela|imagem|tudo)|tela normal',
+  } },
+  { id: 'canvasMove', screen: '', doing: 'doCanvasMove', words: {
+    en: '(?:move|shift|nudge|put) (?:the )?(?:screen|canvas|everything|display|whole view|picture|hud) (?:a (?:bit|little) )?(?:more )?(?:up|down|left|right|higher|lower)(?: (?:a (?:bit|little)|more))?|(?:the )?(?:screen|canvas|everything|display|whole view|picture|hud) (?:up|down|left|right|higher|lower)',
+    fr: '(?:monte[rz]?|descend(?:s|re|ez)?|deplace[rz]?|decale[rz]?|bouge[rz]?) (?:l |le |la )?(?:ecran|image|tout)(?: un peu)?(?: (?:en haut|en bas|vers le haut|vers le bas|a gauche|a droite|plus haut|plus bas))?',
+    es: '(?:sube|baja|mueve|desplaza)(?:r)? (?:la )?(?:pantalla|imagen|todo)(?: un poco)?(?: (?:arriba|abajo|a la izquierda|a la derecha|mas arriba|mas abajo))?',
+    pt: '(?:sobe|desce|move|mova|desloca)(?:r)? (?:a )?(?:tela|imagem|tudo)(?: um pouco)?(?: (?:para cima|para baixo|pra cima|pra baixo|para a esquerda|para a direita|mais alto|mais baixo))?',
+  } },
+  { id: 'canvasSmaller', screen: '', doing: 'doCanvasSmaller', words: {
+    en: '(?:make )?(?:the )?(?:screen|canvas|everything|display|whole view|picture|hud) (?:smaller|shrink)|smaller (?:screen|picture)|shrink (?:the )?(?:screen|canvas|everything|display|whole view|picture|hud)',
+    fr: '(?:reduis|retreci[rs]?) (?:l |le |la )?(?:ecran|image|tout)|ecran plus petit',
+    es: '(?:achica|reduce)(?:r)? (?:la )?(?:pantalla|imagen|todo)|pantalla mas pequena',
+    pt: '(?:diminui|reduz)(?:ir)? (?:a )?(?:tela|imagem|tudo)|tela menor',
+  } },
+  { id: 'canvasBigger', screen: '', doing: 'doCanvasBigger', words: {
+    en: '(?:make )?(?:the )?(?:screen|canvas|everything|display|whole view|picture|hud) (?:bigger|larger|grow)|bigger (?:screen|picture)|grow (?:the )?(?:screen|canvas|everything|display|whole view|picture|hud)',
+    fr: '(?:agrandi[rs]?) (?:l |le |la )?(?:ecran|image|tout)|ecran plus grand',
+    es: '(?:agranda|amplia)(?:r)? (?:la )?(?:pantalla|imagen|todo)|pantalla mas grande',
+    pt: '(?:aumenta|amplia)(?:r)? (?:a )?(?:tela|imagem|tudo)|tela maior',
+  } },
   // Windows (YouTube, camera, panels): moved and resized by voice, or by dragging on the phone.
   { id: 'winReset', screen: '', doing: 'doWinReset', words: {
     en: '(?:reset|restore) (?:the )?(?:windows?|layout)|windows? back(?: to normal)?|put (?:the )?windows? back',
@@ -137,7 +170,7 @@ const RULES: Rule[] = [
     pt: '(?:redefin(?:e|ir)|restaura[r]?) (?:as )?janelas?',
   } },
   { id: 'winMove', screen: '', doing: 'doWinMove', words: {
-    en: '(?:move|put|drag|send|place) (?:the )?(?:window|it|this|that|youtube|video|camera|panel|mail|email|box|screen) (?:to |in |on )?(?:the )?(?:(?:top|bottom|upper|lower)(?: (?:left|right))?|left|right|center|centre|middle)(?: corner| side)?',
+    en: '(?:move|put|drag|send|place) (?:the )?(?:window|it|this|that|youtube|video|camera|panel|mail|email|box) (?:to |in |on )?(?:the )?(?:(?:top|bottom|upper|lower)(?: (?:left|right))?|left|right|center|centre|middle)(?: corner| side)?',
     fr: '(?:deplace[rz]?|mets?|bouge[rz]?) (?:la )?(?:fenetre|video|camera|boite|ca|le panneau) (?:en |a |au |dans le )?(?:(?:haut|bas)(?: a)?(?: (?:gauche|droite))?|gauche|droite|centre|milieu)',
     es: '(?:mueve|pon|lleva)(?:r)? (?:la )?(?:ventana|camara|video|caja|eso|el panel) (?:a la |al |en el |arriba|abajo)?(?: )?(?:(?:arriba|abajo)(?: a la)?(?: (?:izquierda|derecha))?|izquierda|derecha|centro|medio)?',
     pt: '(?:move|mova|coloca|leva)(?:r)? (?:a )?(?:janela|camera|video|caixa|isso|o painel) (?:para |pra |no |na )?(?:(?:cima|baixo|alto)(?: a| na)?(?: (?:esquerda|direita))?|esquerda|direita|centro|meio)',
@@ -804,6 +837,7 @@ export function parseCommand(raw: string, lang: Lang, t: Strings, aliases: Alias
   if (r.id === 'feedPlay') action.index = ordinalIn(raw);
   if (r.id === 'sideView') action.corner = cornerIn(raw);
   if (r.id === 'winMove') action.spot = spotIn(raw);
+  if (r.id === 'canvasMove') action.nudge = nudgeIn(raw);
   if (r.id === 'ask' && words(raw) >= 2) action.question = raw.trim();
   return action;
 }
