@@ -138,8 +138,10 @@ function Hud() {
   const remote = onGlasses && !settingsOpen;
   useEffect(() => {
     if (Platform.OS === 'web') return;
-    // With the glasses on their own screen, the phone turns freely (upright or sideways).
-    const lock = remote ? ScreenOrientation.OrientationLock.DEFAULT : ScreenOrientation.OrientationLock.LANDSCAPE;
+    // With the glasses on their own screen, the phone's layout stays upright: turning
+    // the whole app with the phone froze the glasses picture. Only the copy of the
+    // glasses on the phone turns with it (see PhoneRemote).
+    const lock = remote ? ScreenOrientation.OrientationLock.PORTRAIT_UP : ScreenOrientation.OrientationLock.LANDSCAPE;
     ScreenOrientation.lockAsync(lock).catch(() => {});
   }, [remote]);
 
@@ -266,6 +268,8 @@ function Hud() {
     if (!c) return;
     setSnapping(true);
     try {
+      // Let the box finish growing before the picture is taken.
+      await new Promise(r => setTimeout(r, 400));
       return await c.takePhoto();
     } finally {
       setTimeout(() => setSnapping(false), 1500);
