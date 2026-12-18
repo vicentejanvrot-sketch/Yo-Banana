@@ -72,20 +72,24 @@ export function PhoneRemote({ screenTitle, side, onKey }: { screenTitle: string;
     // Upright phone: its own upright layout. Time and "Say Yo Banana" on top, the
     // window that's open on the glasses below them, as tall as you stretch it.
     // Scroll down for the map, screen position and buttons.
-    const headH = 112;
+    // One frame fills the first screen: time and "Say Yo Banana" at its top, the
+    // open window under them. Scroll down for the map, screen position and buttons.
+    const top = 48, bottom = 16, side = 8;
+    const frameW = win.width - side * 2, frameH = win.height - top - bottom;
+    const headH = 96;
     const boxW = win.width - 32;
     return (
       <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: C.bg }}>
         <ScrollView scrollEnabled={!dragging} contentContainerStyle={{ paddingBottom: 60 }}>
-          <View style={{ minHeight: win.height }}>
-            <View style={{ height: headH, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingTop: 50, paddingHorizontal: 16 }}>
-              <ClockWeather fontSize={15} />
-              <View style={{ marginTop: 3 }}><MicStatus fontSize={11} /></View>
+          <View style={{ height: win.height, paddingTop: top, paddingHorizontal: side }}>
+            <View style={{ width: frameW, height: frameH, borderWidth: 1, borderColor: C.accent, overflow: 'hidden' }}>
+              <View style={{ height: headH, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingTop: 10, paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: C.rule }}>
+                <ClockWeather fontSize={18} />
+                <View style={{ marginTop: 4 }}><MicStatus fontSize={12} /></View>
+              </View>
+              <WindowCopy width={frameW - 2} maxHeight={frameH - headH - 2} onDragging={setDragging} bare />
+              <View pointerEvents="none" style={{ position: 'absolute', left: 12, right: 12, bottom: 12 }}><VoiceBar /></View>
             </View>
-            <View style={{ marginHorizontal: 16 }}>
-              <WindowCopy width={boxW} maxHeight={win.height - headH - 24} onDragging={setDragging} />
-            </View>
-            <View style={{ marginHorizontal: 24, marginTop: 10 }}><VoiceBar /></View>
           </View>
           <View style={{ marginHorizontal: 16, marginTop: 10, height: 330 * (boxW / 380), overflow: 'hidden' }}><View style={{ transformOrigin: 'top left', transform: [{ scale: boxW / 380 }] }}><MapBlock window={false} /></View></View>
           <HText style={{ color: C.muted, fontSize: 13, textAlign: 'center', marginTop: 16, marginHorizontal: 16 }}>{t.remotePortraitHint}</HText>
@@ -311,11 +315,13 @@ function useDeviceTurn() {
  * bottom to make the window taller (on the glasses too), pinch to resize.
  * With no window open it shows the whole glasses view.
  */
-function WindowCopy({ width, maxHeight, onDragging }: { width: number; maxHeight: number; onDragging: (on: boolean) => void }) {
+function WindowCopy({ width, maxHeight, onDragging, bare }: { width: number; maxHeight: number; onDragging: (on: boolean) => void; bare?: boolean }) {
   useWindowsVersion();
   const canvas = useCanvas();
   const yt = useYouTube();
-  const id = mainWindow();
+  const { t } = useSettings();
+  // The map has its own place further down, so it's never the window shown here.
+  const id = mainWindow('map');
   const rect = (id && rectOf(id)) || { x: 0, y: 0, w: SCREEN.w, h: SCREEN.h };
   // Where the window is on the glasses picture (after "move screen" / "screen smaller").
   const sx = (rect.x - SCREEN.w / 2) * canvas.scale + SCREEN.w / 2 + canvas.dx;
@@ -419,8 +425,16 @@ function WindowCopy({ width, maxHeight, onDragging }: { width: number; maxHeight
     },
   }), [width, maxHeight]);
 
+  if (bare && !id) {
+    // Nothing open: a tip on what to say, not a tiny copy of the whole glasses view.
+    return (
+      <View style={{ width, height: maxHeight, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 30, backgroundColor: '#0d0d0d' }}>
+        <HText style={{ color: C.muted, fontSize: 17, textAlign: 'center', lineHeight: 26 }}>{t.remoteNothingOpen}</HText>
+      </View>
+    );
+  }
   return (
-    <View style={{ width, height, overflow: 'hidden', borderWidth: 1, borderColor: id ? C.accent : C.rule, backgroundColor: '#000' }} {...pan.panHandlers}>
+    <View style={{ width, height, overflow: 'hidden', borderWidth: bare ? 0 : 1, borderColor: id ? C.accent : C.rule, backgroundColor: '#000' }} {...pan.panHandlers}>
       <View pointerEvents="none" style={{ position: 'absolute', left: -sx * k, top: -sy * k, width: SCREEN.w * k, height: SCREEN.h * k }}>
         <GlassesMirror style={{ flex: 1 }} />
       </View>
