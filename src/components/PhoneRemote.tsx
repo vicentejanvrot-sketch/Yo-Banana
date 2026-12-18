@@ -384,7 +384,7 @@ function useDeviceTurn() {
 /** HUD pixels cut off the top of a window shown on the phone (its edge line). */
 const TRIM = 4;
 
-function WindowCopy({ width, maxHeight, onDragging, bare, turn = 0 }: { width: number; maxHeight: number; onDragging: (on: boolean) => void; bare?: boolean; turn?: number }) {
+function WindowCopy({ width: boxW, maxHeight, onDragging, bare, turn = 0 }: { width: number; maxHeight: number; onDragging: (on: boolean) => void; bare?: boolean; turn?: number }) {
   useWindowsVersion();
   const canvas = useCanvas();
   const yt = useYouTube();
@@ -398,27 +398,35 @@ function WindowCopy({ width, maxHeight, onDragging, bare, turn = 0 }: { width: n
   const sx = (rect.x - SCREEN.w / 2) * canvas.scale + SCREEN.w / 2 + canvas.dx;
   const sy = (rect.y + trim - SCREEN.h / 2) * canvas.scale + SCREEN.h / 2 + canvas.dy;
   const sw = rect.w * canvas.scale, sh = (rect.h - trim) * canvas.scale;
-  const k = width / sw; // phone points per glasses pixel
+  // Phone points per glasses pixel. Set by the window's biggest possible size, so the
+  // copy gets smaller on the phone when the window is made smaller on the glasses.
+  const pl = id ? placeOf(id) : null;
+  const baseW = pl ? rect.w / pl.scale : rect.w, baseH = pl ? rect.h / pl.scale : rect.h;
+  const maxS = pl ? Math.min(1.8, SCREEN.w / baseW, SCREEN.h / baseH) : 1;
+  const k = pl
+    ? Math.min(boxW / (baseW * maxS * canvas.scale), maxHeight / (baseH * maxS * canvas.scale))
+    : boxW / sw;
+  const width = Math.min(boxW, sw * k); // the window's width on the phone
   const height = Math.max(80, Math.min(maxHeight, sh * k));
 
   // A YouTube window opens as tall as this box, so the page fills the phone without
   // stretching it by hand (it gets narrower and taller on the glasses too).
   const sized = React.useRef<string | null>(null);
   React.useEffect(() => {
-    const key = `${id}:${Math.round(width)}x${Math.round(maxHeight)}`;
+    const key = `${id}:${Math.round(boxW)}x${Math.round(maxHeight)}`;
     if (!id || !id.startsWith('youtube') || yt?.state.mode !== 'browse' || sized.current === key) return;
     const r = rectOf(id);
     if (!r) return;
     sized.current = key;
     const p = placeOf(id);
-    const want = maxHeight / width; // height per width that fills the box
+    const want = maxHeight / boxW; // height per width that fills the box
     const baseW = r.w / p.scale, plain = r.h / p.scale - (p.extra ?? 0);
     // Fit the box both ways: taller if it's short, shorter if an earlier size left it too tall.
     if (Math.abs(plain + (p.extra ?? 0) - want * baseW) < 2) return;
     const extra = Math.max(0, want * baseW - plain);
     const scale = Math.max(0.5, Math.min(Math.max(p.scale, 1), (SCREEN.h - 20) / (plain + extra)));
     setPlace(id, { ...p, scale, extra });
-  }, [id, maxHeight, width, yt?.state.mode]);
+  }, [id, maxHeight, boxW, yt?.state.mode]);
 
   const cam = useCamera();
   const camZoomStart = React.useRef(0);
@@ -550,12 +558,13 @@ function WindowCopy({ width, maxHeight, onDragging, bare, turn = 0 }: { width: n
   if (bare && !id) {
     // Nothing open: a tip on what to say, not a tiny copy of the whole glasses view.
     return (
-      <View style={{ width, height: maxHeight, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 30, backgroundColor: '#0d0d0d' }}>
+      <View style={{ width: boxW, height: maxHeight, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 30, backgroundColor: '#0d0d0d' }}>
         <HText style={{ color: C.muted, fontSize: 17, textAlign: 'center', lineHeight: 26 }}>{t.remoteNothingOpen}</HText>
       </View>
     );
   }
   return (
+    <View style={{ width: boxW, alignItems: 'center' }}>
     <View style={{ width, height, overflow: 'hidden', borderWidth: bare ? 0 : 1, borderColor: id ? C.accent : C.rule, backgroundColor: '#000' }} {...pan.panHandlers}>
       <View pointerEvents="none" style={{ position: 'absolute', left: -sx * k, top: -sy * k, width: SCREEN.w * k, height: SCREEN.h * k }}>
         <GlassesMirror style={{ flex: 1 }} />
@@ -565,6 +574,7 @@ function WindowCopy({ width, maxHeight, onDragging, bare, turn = 0 }: { width: n
         <View key={hx + vy} pointerEvents="none" style={{ position: 'absolute', [hx]: 0, [vy]: 0, width: 18, height: 18, borderColor: C.accent, opacity: 0.8,
           [hx === 'left' ? 'borderLeftWidth' : 'borderRightWidth']: 3, [vy === 'top' ? 'borderTopWidth' : 'borderBottomWidth']: 3 }} />
       )) : null}
+    </View>
     </View>
   );
 }
