@@ -20,6 +20,7 @@ import type { Action, Corner, Pane } from './src/voice/commands';
 import { useCanvas, nudgeCanvas, scaleCanvas, resetCanvas } from './src/components/Canvas';
 import { ScreenIdCtx, moveMain, resizeMain, resetWindows, type Spot } from './src/components/Movable';
 import { setMapBig, zoomMap, setMapSatellite, setMapTraffic } from './src/components/mapView';
+import { spotifyNext, spotifyPrevious, spotifyPause, spotifyPlay, connectSpotify } from './src/spotify/spotify';
 import { setCompassShown } from './src/components/compassShown';
 import { CameraProvider, CameraLayer, useCamera, type CamSlot } from './src/camera/Camera';
 import { PhoneRemote, type RemoteKey } from './src/components/PhoneRemote';
@@ -163,6 +164,7 @@ function Hud() {
   const voiceContext = React.useCallback(() => ({
     youtube: (SCREENS[indexRef.current]?.id === YT_SCREEN || SCREENS[indexRef.current]?.id === SPLIT_SCREEN) && yt?.state.mode !== 'idle',
     recording: !!camRef.current?.state.recording,
+    music: SCREENS[indexRef.current]?.id === '04-music',
   }), [yt]);
   const onAction = (a: Action): void | string | Promise<string | void> => {
     // The phone's camera: photos and videos go to the phone's Photos.
@@ -191,6 +193,11 @@ function Hud() {
     if (a.id === 'mapSmall') { setMapBig(false); return; }
     if (a.id === 'mapZoomIn') { zoomMap(1); return; }
     if (a.id === 'mapZoomOut') { zoomMap(-1); return; }
+    if (a.id === 'spNext') { goTo('04-music'); spotifyNext(); return; }
+    if (a.id === 'spPrev') { goTo('04-music'); spotifyPrevious(); return; }
+    if (a.id === 'spPause') { goTo('04-music'); spotifyPause(); return; }
+    if (a.id === 'spPlay') { goTo('04-music'); spotifyPlay(); return; }
+    if (a.id === 'spConnect') { goTo('04-music'); connectSpotify(); return; }
     if (a.id === 'mapSat') { setMapSatellite(true); return; }
     if (a.id === 'mapStd') { setMapSatellite(false); return; }
     if (a.id === 'trafficOn') { setMapTraffic(true); return; }

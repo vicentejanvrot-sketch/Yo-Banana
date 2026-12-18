@@ -49,7 +49,7 @@ export function cornerIn(raw: string): Corner {
 }
 
 /** What is on screen right now, so short words like "pause" or "next" go to the right place. */
-export type Context = { youtube?: boolean; recording?: boolean };
+export type Context = { youtube?: boolean; recording?: boolean; music?: boolean };
 
 /** How to reach someone: a phone call, FaceTime, Apple Messages (SMS/iMessage) or WhatsApp. */
 export type Via = 'phone' | 'facetime' | 'sms' | 'whatsapp';
@@ -66,7 +66,7 @@ export type CommandId =
   | 'music' | 'mail' | 'messages' | 'ask' | 'apps' | 'settings' | 'photosApp' | 'photos' | 'openApp' | 'feedPlay' | 'feedNext' | 'feedPrev' | 'feedClose'
   | 'feedSeen' | 'feedLike' | 'feedLater' | 'feedUnmark' | 'feedMore' | 'feedLess' | 'call' | 'text'
   | 'ytPlay' | 'ytPause' | 'ytResume' | 'ytNext' | 'ytPrev' | 'ytClose' | 'ytBigger' | 'ytSmaller'
-  | 'camera' | 'camPhoto' | 'camRecord' | 'camStop' | 'camFull' | 'camSmall' | 'camZoomIn' | 'camZoomOut' | 'compassOn' | 'compassOff' | 'mapBig' | 'mapSmall' | 'mapSat' | 'mapStd' | 'trafficOn' | 'trafficOff' | 'mapZoomIn' | 'mapZoomOut' | 'winMove' | 'winBigger' | 'winSmaller' | 'winReset' | 'canvasMove' | 'canvasBigger' | 'canvasSmaller' | 'canvasReset' | 'sideView' | 'fullView' | 'split' | 'splitSet';
+  | 'camera' | 'camPhoto' | 'camRecord' | 'camStop' | 'camFull' | 'camSmall' | 'camZoomIn' | 'camZoomOut' | 'compassOn' | 'compassOff' | 'mapBig' | 'mapSmall' | 'mapSat' | 'mapStd' | 'spNext' | 'spPrev' | 'spPause' | 'spPlay' | 'spConnect' | 'trafficOn' | 'trafficOff' | 'mapZoomIn' | 'mapZoomOut' | 'winMove' | 'winBigger' | 'winSmaller' | 'winReset' | 'canvasMove' | 'canvasBigger' | 'canvasSmaller' | 'canvasReset' | 'sideView' | 'fullView' | 'split' | 'splitSet';
 
 export type Aliases = Record<string, string[]>;
 
@@ -565,7 +565,11 @@ function openAppCommand(raw: string, lang: Lang, t: Strings): Action | null {
     for (const app of PHONE_APPS) {
       // "open Spotify", "open the Spotify app", or just "Spotify app".
       const re = new RegExp(`\\b(?:${OPEN_VERB[l]}\\s+(?:(?:the|o|a|el|la|l|le)\\s+)?(?:${app.words})|(?:${app.words})\\s+app)\\b`);
-      if (re.test(said)) return { id: 'openApp', url: app.url, doing: t.doOpenApp(app.name), ...(app.pip ? { pip: app.name } : {}) };
+      if (re.test(said)) {
+        // "open Spotify" shows the Spotify window; "open the Spotify app" still opens the app.
+        if (app.name === 'Spotify' && !/\b(?:app|application|aplicacion|aplicativo)\b/.test(said)) return { id: 'music', screen: '04-music', doing: t.doMusic as string };
+        return { id: 'openApp', url: app.url, doing: t.doOpenApp(app.name), ...(app.pip ? { pip: app.name } : {}) };
+      }
     }
   }
   return null;
@@ -846,6 +850,40 @@ function youtubeControl(raw: string, lang: Lang, t: Strings): Action | null {
 
 const words = (raw: string) => tidy(raw).split(' ').filter(Boolean).length;
 
+/**
+ * Spotify: "next song", "pause the music", "connect Spotify" work anywhere; on the
+ * Spotify screen a short "next", "pause", "play" or "back" is enough.
+ */
+const SP_CONTROLS: { id: CommandId; doing: keyof Strings; any: Record<Lang, string>; short: Record<Lang, string> }[] = [
+  { id: 'spConnect', doing: 'doSpConnect',
+    any: { en: '(?:connect|link|sign in to|log in to|login to)(?: my)? spotify', fr: '(?:connecte[rz]?|lie[rz]?) (?:mon )?spotify', es: '(?:conecta(?:r)?|vincula(?:r)?) (?:mi )?spotify', pt: '(?:conecta[r]?|liga[r]?) (?:o |meu )?spotify' },
+    short: { en: 'connect|sign in', fr: 'connecte[rz]?', es: 'conecta(?:r)?', pt: 'conecta[r]?' } },
+  { id: 'spNext', doing: 'doSpNext',
+    any: { en: '(?:next|skip)(?: the)? (?:song|track)|skip(?: this)? song|next on spotify', fr: '(?:chanson|morceau|piste) suivante?|passe[rz]? (?:la )?chanson', es: '(?:siguiente|proxima) cancion|cancion siguiente|salta(?:r)? (?:la )?cancion', pt: 'proxima (?:musica|faixa)|pula[r]? (?:a )?musica' },
+    short: { en: 'next|skip|skip it', fr: 'suivante?|passe[rz]?', es: 'siguiente|salta(?:r)?', pt: 'proxima|pula[r]?' } },
+  { id: 'spPrev', doing: 'doSpPrev',
+    any: { en: '(?:previous|last)(?: the)? (?:song|track)|go back a song|song before', fr: '(?:chanson|morceau|piste) precedente', es: 'cancion anterior|anterior cancion', pt: 'musica anterior|faixa anterior' },
+    short: { en: 'previous|back|go back', fr: 'precedente?|retour', es: 'anterior|atras', pt: 'anterior|volta[r]?' } },
+  { id: 'spPause', doing: 'doSpPause',
+    any: { en: '(?:pause|stop)(?: the)? (?:music|song|spotify)', fr: '(?:mets? )?(?:en )?pause (?:la )?musique|arrete[rz]? la musique', es: '(?:pausa(?:r)?|para(?:r)?|deten) (?:la )?musica', pt: '(?:pausa[r]?|para[r]?) (?:a )?musica' },
+    short: { en: 'pause|stop|pause it', fr: 'pause|arrete[rz]?', es: 'pausa(?:r)?|para', pt: 'pausa[r]?|para' } },
+  { id: 'spPlay', doing: 'doSpPlay',
+    any: { en: '(?:play|resume|start)(?: the)? (?:music|spotify)|play spotify', fr: '(?:joue[rz]?|reprends|remets) (?:la )?musique', es: '(?:pon|reproduce|reanuda(?:r)?) (?:la )?musica', pt: '(?:toca[r]?|retoma[r]?|volta) (?:a )?musica' },
+    short: { en: 'play|resume|play it|continue', fr: 'joue[rz]?|reprends|lecture', es: 'reproduce|reanuda(?:r)?|sigue|play', pt: 'toca[r]?|retoma[r]?|play' } },
+];
+function spotifyControl(raw: string, lang: Lang, t: Strings, onScreen: boolean): Action | null {
+  const said = tidy(raw).replace(/^(?:please|por favor|stp)\s+|\s+(?:please|por favor|stp)$/g, '');
+  if (!said || said.split(' ').length > 7) return null;
+  for (const l of lang === 'en' ? ['en'] as Lang[] : [lang, 'en'] as Lang[]) {
+    for (const c of SP_CONTROLS) {
+      if (new RegExp(`^(?:${c.any[l]})$`).test(said) || (onScreen && new RegExp(`^(?:${c.short[l]})$`).test(said))) {
+        return { id: c.id, screen: '04-music', doing: t[c.doing] as string };
+      }
+    }
+  }
+  return null;
+}
+
 /** Maps a command (the words after the wake phrase) to an action, or null if not understood. */
 export function parseCommand(raw: string, lang: Lang, t: Strings, aliases: Aliases = {}, ctx: Context = {}): Action | null {
   // While a video is recording, a short "stop" / "stop video" / "cut" ends it.
@@ -857,6 +895,9 @@ export function parseCommand(raw: string, lang: Lang, t: Strings, aliases: Alias
     const ctl = youtubeControl(raw, lang, t);
     if (ctl) return ctl;
   }
+  // Spotify: "next song", "pause the music"; on its screen also "next", "pause", "play".
+  const sp = spotifyControl(raw, lang, t, !!ctx.music);
+  if (sp) return sp;
   // "YouTube on the left": one half of the split screen.
   const half = splitCommand(raw, t);
   if (half) return half;
