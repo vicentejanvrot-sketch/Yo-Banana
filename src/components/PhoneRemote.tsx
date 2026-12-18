@@ -11,7 +11,7 @@ import { useSettings } from '../settings/Settings';
 import { useCamera } from '../camera/Camera';
 import { useYouTube } from '../youtube/YouTube';
 import { useLive } from '../live/LiveData';
-import { toggleMapBig, getMapBig, getMapView, setMapZoom, setMapPan, recenterMap, metresPerPixel, useMapView } from './mapView';
+import { toggleMapBig, getMapBig, getMapView, setMapZoom, setMapPan, recenterMap, metresPerPixel, useMapView, setMapSatellite, setMapTraffic } from './mapView';
 import { GlassesMirror, mirrorSupported } from '../../modules/glasses-display';
 
 /**
@@ -141,6 +141,9 @@ function frame(f: () => void) {
   if (first) requestAnimationFrame(() => { const g = pendingFrame; pendingFrame = null; g?.(); });
 }
 
+/** Stands for the big map in a drag (it isn't a movable window). */
+const BIG_MAP = '__bigmap';
+
 function DragPad({ turn, onDragging }: { turn: number; onDragging?: (on: boolean) => void }) {
   const turnRef = React.useRef(turn);
   turnRef.current = turn;
@@ -156,6 +159,11 @@ function DragPad({ turn, onDragging }: { turn: number; onDragging?: (on: boolean
   const camRef = React.useRef(cam);
   camRef.current = cam;
   const camZoomStart = React.useRef(0);
+  // The map: pinch zooms it and, when it's big, one finger moves around it.
+  const mapStart = React.useRef(getMapView());
+  const live = useLive();
+  const headingRef = React.useRef(0);
+  headingRef.current = live.heading ?? 0;
   const [width, setWidth] = React.useState(0);
   const k = width ? SCREEN.w / width : 1; // HUD pixels per phone pixel
   const kRef = React.useRef(k);
@@ -183,6 +191,13 @@ function DragPad({ turn, onDragging }: { turn: number; onDragging?: (on: boolean
       grabbed.current = { x, y };
       const id = windowAt(x, y);
       const rect = id ? rectOf(id) : null;
+      mapStart.current = getMapView();
+      if (!id && getMapBig() && y > 240) {
+        // The big map isn't a movable window: pinch zooms it, a finger moves around it.
+        drag.current = { id: BIG_MAP, mode: 'move', right: false, bottom: false, start: placeOf('map'), rect: { x: 0, y: 240, w: SCREEN.w, h: SCREEN.h - 240 } };
+        onDragRef.current?.(true);
+        return;
+      }
       if (!id || !rect) { drag.current = null; return; }
       // Any corner (about a sixth of the window, at least 90 HUD pixels) resizes.
       const grab = Math.max(90, Math.min(rect.w, rect.h) / 6);
@@ -205,6 +220,8 @@ function DragPad({ turn, onDragging }: { turn: number; onDragging?: (on: boolean
         const f = Math.max(0.2, Math.min(5, dist / p.dist));
         // On the camera: pinch zooms the camera instead of resizing the box.
         if (d.id === 'camera' && camRef.current) { camRef.current.setZoom(pinchZoom(camZoomStart.current, f)); return; }
+        // On the map: pinch zooms the map, like on the upright phone.
+        if (d.id === 'map' || d.id === BIG_MAP) { frame(() => setMapZoom(mapStart.current.zoom + Math.log2(f))); return; }
         const w = Math.max(80, p.rect.w * f), h = w * (p.rect.h / p.rect.w);
         const scale = p.start.scale * (w / p.rect.w);
         frame(() => setPlace(d.id, { ...p.start, scale, dx: p.start.dx + (p.rect.w - w) / 2, dy: p.start.dy + (p.rect.h - h) / 2 }, false));
@@ -216,6 +233,13 @@ function DragPad({ turn, onDragging }: { turn: number; onDragging?: (on: boolean
       const sx = t === 90 ? g.dy : t === -90 ? -g.dy : g.dx;
       const sy = t === 90 ? -g.dx : t === -90 ? g.dx : g.dy;
       const dx = (sx * kRef.current) / cRef.current.scale, dy = (sy * kRef.current) / cRef.current.scale;
+      if (d.id === BIG_MAP) {
+        // The map is turned so the way you face is up: turn the movement into east/north.
+        const th = (headingRef.current * Math.PI) / 180, m = metresPerPixel(mapStart.current.zoom);
+        const east = dx * Math.cos(th) - dy * Math.sin(th), north = -dx * Math.sin(th) - dy * Math.cos(th);
+        frame(() => setMapPan(mapStart.current.panE - east * m, mapStart.current.panN - north * m));
+        return;
+      }
       if (d.mode === 'move') {
         frame(() => setPlace(d.id, { ...d.start, dx: d.start.dx + dx, dy: d.start.dy + dy }, false));
         return;
@@ -237,12 +261,12 @@ function DragPad({ turn, onDragging }: { turn: number; onDragging?: (on: boolean
       onDragRef.current?.(false);
       // Double-tap the map: big map, double-tap again: back in its box.
       const tapped = Math.abs(gs.dx) < 6 && Math.abs(gs.dy) < 6 && !d?.pinch;
-      const onMap = d?.id === 'map' || (!d && getMapBig() && !!grabbed.current && grabbed.current.y > 240);
+      const onMap = d?.id === 'map' || d?.id === BIG_MAP;
       if (tapped && onMap) {
         const now = Date.now();
         if (now - lastMapTap.current < 350) { lastMapTap.current = 0; toggleMapBig(); }
         else lastMapTap.current = now;
-        if (d) setPlace(d.id, d.start, false);
+        if (d && d.id !== BIG_MAP) setPlace(d.id, d.start, false);
         drag.current = null;
         setActive(null);
         return;
@@ -257,11 +281,11 @@ function DragPad({ turn, onDragging }: { turn: number; onDragging?: (on: boolean
         setActive(null);
         return;
       }
-      if (d) setPlace(d.id, placeOf(d.id));
+      if (d && d.id !== BIG_MAP) setPlace(d.id, placeOf(d.id));
       drag.current = null;
       setActive(null);
     },
-    onPanResponderTerminate: () => { const d = drag.current; if (d) setPlace(d.id, placeOf(d.id)); drag.current = null; setActive(null); onDragRef.current?.(false); },
+    onPanResponderTerminate: () => { const d = drag.current; if (d && d.id !== BIG_MAP) setPlace(d.id, placeOf(d.id)); drag.current = null; setActive(null); onDragRef.current?.(false); },
   }), []);
 
   const r = active ? rectOf(active) : null;
@@ -543,9 +567,19 @@ function MapTouch({ width, height, onDragging }: { width: number; height: number
     onPanResponderTerminate: () => { g.current = null; onDragging(false); },
   }), [onDragging]);
   const panned = Math.hypot(view.panE, view.panN) > 1;
+  const choice = (label: string, on: boolean, press: () => void) => (
+    <Pressable key={label} onPress={press} style={{ flex: 1, paddingVertical: 10, marginRight: 6, alignItems: 'center', borderWidth: 1, borderColor: on ? C.accent : C.rule, backgroundColor: on ? C.accent : 'transparent' }}>
+      <HText mono style={{ color: on ? C.bg : C.text, fontSize: 13, letterSpacing: 1.5 }}>{label.toUpperCase()}</HText>
+    </Pressable>
+  );
   return (
     <View>
       <View {...pan.panHandlers}><MapBlock window={false} width={width} height={height} /></View>
+      <View style={{ flexDirection: 'row', marginTop: 10, marginRight: -6 }}>
+        {choice(t.remoteMapStd, !view.satellite, () => setMapSatellite(false))}
+        {choice(t.remoteMapSat, view.satellite, () => setMapSatellite(true))}
+        {choice(t.remoteMapTraffic, view.traffic, () => setMapTraffic(!view.traffic))}
+      </View>
       {panned ? (
         <Pressable onPress={recenterMap} style={{ position: 'absolute', right: 14, top: 14, paddingVertical: 8, paddingHorizontal: 12, backgroundColor: C.accent }}>
           <HText mono style={{ color: C.bg, fontSize: 13, letterSpacing: 1.5 }}>{t.remoteMapCenter.toUpperCase()}</HText>
