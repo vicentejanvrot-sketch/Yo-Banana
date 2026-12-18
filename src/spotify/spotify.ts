@@ -10,7 +10,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
  */
 
 /** From Vicente's app at developer.spotify.com (a public id, not a secret). */
-export const SPOTIFY_CLIENT_ID = '';
+export const SPOTIFY_CLIENT_ID = 'a07690771e894c24af6e2c4cc06a4d48';
 const REDIRECT = 'yobanana://spotify-login';
 const SCOPES = ['user-read-playback-state', 'user-modify-playback-state', 'user-read-currently-playing'];
 const DISCOVERY = { authorizationEndpoint: 'https://accounts.spotify.com/authorize', tokenEndpoint: 'https://accounts.spotify.com/api/token' };
