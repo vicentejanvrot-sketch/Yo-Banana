@@ -90,13 +90,13 @@ export function PhoneRemote({ screenTitle, side, onKey }: { screenTitle: string;
       <View style={rootStyle} onLayout={measure}>
         <ScrollView scrollEnabled={!dragging} contentContainerStyle={{ paddingBottom: 60 }}>
           <View style={{ height: phone.height, paddingTop: top, paddingHorizontal: side }}>
-            <View style={{ width: frameW, height: frameH, borderWidth: 1, borderColor: C.accent, overflow: 'hidden' }}>
+            <View style={{ width: frameW, height: frameH, overflow: 'hidden' }}>
               <View onLayout={e => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && Math.abs(h - headH) > 1) setHeadH(h); }}
                 style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingTop: 12, paddingBottom: 14, paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: C.rule }}>
                 <View style={{ flexShrink: 1, paddingRight: 8 }}><ClockWeather fontSize={17} /></View>
                 <View style={{ marginTop: 4 }}><MicStatus fontSize={12} /></View>
               </View>
-              <WindowCopy width={frameW - 2} maxHeight={Math.max(120, frameH - headH - 2)} onDragging={setDragging} bare />
+              <WindowCopy width={frameW} maxHeight={Math.max(120, frameH - headH)} onDragging={setDragging} bare />
               <View pointerEvents="none" style={{ position: 'absolute', left: 12, right: 12, bottom: 12 }}><VoiceBar /></View>
             </View>
           </View>
