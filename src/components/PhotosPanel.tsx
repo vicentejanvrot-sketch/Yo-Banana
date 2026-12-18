@@ -5,6 +5,7 @@ import { HText, Label } from './Primitives';
 import { SidePanel } from './Panels';
 import { Icon } from './Icon';
 import { useSettings } from '../settings/Settings';
+import { useWindowTap } from './Movable';
 
 // Loaded lazily: builds made before the photo add-on still run and show a note instead.
 // The classic API lives at 'expo-media-library/legacy' in SDK 58.
@@ -42,12 +43,36 @@ export function PhotosPanel() {
     return () => { alive = false; };
   }, []);
 
-  const size = 176;
+  const size = 176, gap = 10;
+  // Tapping a photo on the phone's copy opens it big in the panel; another tap goes back.
+  const [open, setOpen] = React.useState<Item | null>(null);
+  const panelSize = React.useRef({ w: 1, h: 1 });
+  const grid = React.useRef({ x: 0, y: 0, w: 1 });
+  const body = React.useRef({ x: 0, y: 0 });
+  useWindowTap((fx, fy) => {
+    if (open) { setOpen(null); return; }
+    const x = fx * panelSize.current.w - body.current.x - grid.current.x;
+    // The panel's top line and padding (2 + 20) sit above the body.
+    const y = fy * panelSize.current.h - 22 - body.current.y - grid.current.y;
+    if (x < 0 || y < 0) return;
+    const cols = Math.max(1, Math.floor((grid.current.w + gap) / (size + gap)));
+    const col = Math.floor(x / (size + gap)), row = Math.floor(y / (size + gap));
+    if (col >= cols || x - col * (size + gap) > size || y - row * (size + gap) > size) return;
+    const it = items[row * cols + col];
+    if (it) setOpen(it);
+  });
   return (
-    <SidePanel footer={t.photosHint}>
+    <View onLayout={e => { panelSize.current = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height }; }}>
+    <SidePanel footer={open ? t.photosBack : t.photosHint}>
+     <View style={{ flex: 1 }} onLayout={e => { body.current = { x: e.nativeEvent.layout.x, y: e.nativeEvent.layout.y }; }}>
       <Label>{t.photosTitle.toUpperCase()}</Label>
-      {state === 'ok' && items.length > 0 ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 10, gap: 10 }}>
+      {open ? (
+        <View style={{ flex: 1, marginTop: 10 }}>
+          <Image source={{ uri: open.uri }} style={{ width: '100%', flex: 1 }} resizeMode="contain" />
+          {open.video ? <HText style={{ fontSize: T.small, color: C.muted, marginTop: 10 }}>{t.photosVideoNext}</HText> : null}
+        </View>
+      ) : state === 'ok' && items.length > 0 ? (
+        <View onLayout={e => { const l = e.nativeEvent.layout; grid.current = { x: l.x, y: l.y, w: l.width }; }} style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 10, gap }}>
           {items.map(it => (
             <View key={it.id} style={{ width: size, height: size, overflow: 'hidden' }}>
               <Image source={{ uri: it.uri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
@@ -67,6 +92,8 @@ export function PhotosPanel() {
           {state === 'loading' ? '…' : state === 'denied' ? t.photosAllow : state === 'missing' ? t.photosNextBuild : t.photosEmpty}
         </HText>
       )}
+     </View>
     </SidePanel>
+    </View>
   );
 }
