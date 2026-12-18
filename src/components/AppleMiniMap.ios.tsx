@@ -4,6 +4,7 @@ import Svg, { Circle, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { C, family } from '../theme';
 import { useLive } from '../live/LiveData';
 import { useSettings } from '../settings/Settings';
+import { useMapView } from './mapView';
 
 /**
  * On iPhone the map box shows Apple Maps (fast, free, stored on the phone),
@@ -25,7 +26,12 @@ export function AppleMiniMap({ size = 280, width, height, altitude = 700 }: { si
   const round = width === undefined;
   const cx = w / 2, cy = h / 2;
   const heading = live.heading ?? 0;
+  const view = useMapView();
   if (!Maps) return null;
+  // Dragged away from you on the phone: the centre moves, you stay where you are.
+  const lat = live.coords ? live.coords.lat + view.panN / 111320 : 0;
+  const lon = live.coords ? live.coords.lon + view.panE / (111320 * Math.max(0.1, Math.cos((live.coords.lat * Math.PI) / 180))) : 0;
+  const panned = Math.hypot(view.panE, view.panN) > 1;
   const MapView = Maps.default;
   // North marker on the edge, moving as you turn.
   const nA = (-heading * Math.PI) / 180;
@@ -44,6 +50,7 @@ export function AppleMiniMap({ size = 280, width, height, altitude = 700 }: { si
             showsPointsOfInterests={false}
             showsBuildings={false}
             showsTraffic={false}
+            showsUserLocation={panned}
             showsCompass={false}
             showsScale={false}
             toolbarEnabled={false}
@@ -51,7 +58,7 @@ export function AppleMiniMap({ size = 280, width, height, altitude = 700 }: { si
             zoomEnabled={false}
             rotateEnabled={false}
             pitchEnabled={false}
-            camera={{ center: { latitude: live.coords.lat, longitude: live.coords.lon }, heading, pitch: 0, altitude, zoom: 16 }}
+            camera={{ center: { latitude: lat, longitude: lon }, heading, pitch: 0, altitude, zoom: 16 }}
           />
         ) : null}
       </View>
@@ -61,7 +68,7 @@ export function AppleMiniMap({ size = 280, width, height, altitude = 700 }: { si
             {live.status === 'denied' ? t.locationOff : t.mapLoading}
           </SvgText>
         )}
-        <Path d={`M${cx} ${cy - 18} l-15 30 15-8 15 8z`} fill={C.accent} />
+        {panned ? null : <Path d={`M${cx} ${cy - 18} l-15 30 15-8 15 8z`} fill={C.accent} />}
         {round
           ? <Circle cx={cx} cy={cy} r={cx - 4} stroke={C.rule} strokeWidth={1.5} fill="none" />
           : <Rect x={4} y={4} width={w - 8} height={h - 8} stroke={C.rule} strokeWidth={1.5} fill="none" />}
