@@ -19,6 +19,7 @@ import { YouTubeProvider, useYouTube } from './src/youtube/YouTube';
 import type { Action, Corner, Pane } from './src/voice/commands';
 import { useCanvas, nudgeCanvas, scaleCanvas, resetCanvas } from './src/components/Canvas';
 import { ScreenIdCtx, moveMain, resizeMain, resetWindows, type Spot } from './src/components/Movable';
+import { setMapBig, zoomMap } from './src/components/mapView';
 import { setCompassShown } from './src/components/compassShown';
 import { CameraProvider, CameraLayer, useCamera, type CamSlot } from './src/camera/Camera';
 import { PhoneRemote, type RemoteKey } from './src/components/PhoneRemote';
@@ -185,6 +186,11 @@ function Hud() {
     if (a.id === 'canvasReset') { resetCanvas(); return; }
     if (a.id === 'compassOn') { setCompassShown(true); return; }
     if (a.id === 'compassOff') { setCompassShown(false); return; }
+    // The map window.
+    if (a.id === 'mapBig') { setMapBig(true); return; }
+    if (a.id === 'mapSmall') { setMapBig(false); return; }
+    if (a.id === 'mapZoomIn') { zoomMap(1); return; }
+    if (a.id === 'mapZoomOut') { zoomMap(-1); return; }
     // Side view / full view: the whole HUD shrinks into a corner, or fills the glasses again.
     if (a.id === 'sideView') { setSide(a.corner ?? 'bottom-right'); return; }
     if (a.id === 'fullView') { setSide(null); return; }
