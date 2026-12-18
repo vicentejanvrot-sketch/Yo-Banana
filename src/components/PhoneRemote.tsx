@@ -89,11 +89,11 @@ export function PhoneRemote({ screenTitle, side, onKey }: { screenTitle: string;
     const mapW = phone.width - 32, mapH = Math.round(mapW * 260 / 380);
     return (
       <View style={rootStyle} onLayout={measure}>
-        <ScrollView scrollEnabled={!dragging} contentContainerStyle={{ paddingBottom: 60 }}>
+        <ScrollView scrollEnabled={!dragging} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 60 }}>
           <View style={{ height: phone.height, paddingTop: top, paddingHorizontal: side }}>
             <View style={{ width: frameW, height: frameH, overflow: 'hidden' }}>
               <View onLayout={e => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && Math.abs(h - headH) > 1) setHeadH(h); }}
-                style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingTop: 12, paddingBottom: 14, paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: C.rule }}>
+                style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingTop: 12, paddingBottom: 14, paddingHorizontal: 14 }}>
                 <View style={{ flexShrink: 1, paddingRight: 8 }}><ClockWeather fontSize={17} /></View>
                 <View style={{ marginTop: 4 }}><MicStatus fontSize={12} /></View>
               </View>
@@ -393,14 +393,35 @@ function WindowCopy({ width, maxHeight, onDragging, bare }: { width: number; max
       const touches = e.nativeEvent.touches;
       if (touches && touches.length >= 2) {
         const dist = Math.hypot(touches[0].pageX - touches[1].pageX, touches[0].pageY - touches[1].pageY);
-        if (!d.pinch) { d.pinch = { dist: Math.max(dist, 1), start: placeOf(id), rect: rectOf(id) ?? d.rect }; camZoomStart.current = L.cam?.state.zoom ?? 0; return; }
+        if (!d.pinch) {
+          const start = placeOf(id);
+          // Zoom in around the point between the fingers (when not zoomed in already).
+          if ((start.zoom ?? 1) <= 1.02) {
+            const boxH = Math.max(1, Math.min(maxHeight, d.rect.h * L.canvas.scale * L.k));
+            const mx = (touches[0].locationX + touches[1].locationX) / 2, my = (touches[0].locationY + touches[1].locationY) / 2;
+            start.zox = Math.max(0, Math.min(1, mx / width));
+            start.zoy = Math.max(0, Math.min(1, (my / boxH) * (boxH / Math.max(1, d.rect.h * L.canvas.scale * L.k))));
+          }
+          d.pinch = { dist: Math.max(dist, 1), start, rect: rectOf(id) ?? d.rect };
+          camZoomStart.current = L.cam?.state.zoom ?? 0;
+          return;
+        }
         const p = d.pinch, f = Math.max(0.2, Math.min(5, dist / p.dist));
         if (id === 'camera' && L.cam) { L.cam.setZoom(pinchZoom(camZoomStart.current, f)); return; }
-        const w = p.rect.w * f, h = p.rect.h * f;
-        frame(() => setPlace(id, { ...p.start, scale: p.start.scale * f, dx: p.start.dx + (p.rect.w - w) / 2, dy: p.start.dy + (p.rect.h - h) / 2 }, false));
+        // Pinch zooms what's inside the window (the page, the video, the photo...).
+        frame(() => setPlace(id, { ...p.start, zoom: (p.start.zoom ?? 1) * f }, false));
         return;
       }
       if (d.pinch) return;
+      // Zoomed in: one finger moves around the zoomed picture.
+      const zs = d.start.zoom ?? 1;
+      if (d.mode === 'page' && zs > 1.02) {
+        const boxH = Math.max(1, d.rect.h * L.canvas.scale * L.k);
+        const zox = (d.start.zox ?? 0.5) - (gs.dx / width) / (zs - 1);
+        const zoy = (d.start.zoy ?? 0.5) - (gs.dy / boxH) / (zs - 1);
+        frame(() => setPlace(id, { ...d.start, zox, zoy }, false));
+        return;
+      }
       // Phone points to unscaled window pixels.
       const toBase = 1 / (L.k * L.canvas.scale * d.start.scale);
       if (d.mode === 'height') {
@@ -433,7 +454,9 @@ function WindowCopy({ width, maxHeight, onDragging, bare }: { width: number; max
         // A tap: press whatever is there in the page.
         const s = d.start.scale, r = d.rect;
         const baseW = r.w / s, vw = baseW - 6, vh = vw * 9 / 16 + (d.start.extra ?? 0);
-        const fx = d.x / width, fy = d.y / (r.h * L.canvas.scale * L.k);
+        let fx = d.x / width, fy = d.y / (r.h * L.canvas.scale * L.k);
+        const z = d.start.zoom ?? 1;
+        if (z > 1.02) { const ox = d.start.zox ?? 0.5, oy = d.start.zoy ?? 0.5; fx = ox + (fx - ox) / z; fy = oy + (fy - oy) / z; }
         L.yt.tap((fx * baseW - 3) / vw, (fy * (r.h / s) - 3) / vh);
         return;
       }
