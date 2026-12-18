@@ -350,7 +350,8 @@ function Hud() {
           onLongPress={() => (index === 0 ? setSettingsOpen(true) : setIndex(0))}
         >
           {/* The HUD. While the glasses have their own screen it is moved onto them, full size. */}
-          <View collapsable={false} style={{ width: SCREEN.w, height: SCREEN.h, transform: [{ scale }] }}>
+          {/* On the glasses its place on the phone mustn't change when the phone turns, or the picture there jumps or freezes. */}
+          <View collapsable={false} style={onGlasses ? { position: 'absolute', left: 0, top: 0, width: SCREEN.w, height: SCREEN.h } : { width: SCREEN.w, height: SCREEN.h, transform: [{ scale }] }}>
             <GlassesHost active={onGlasses} canvasWidth={SCREEN.w} canvasHeight={SCREEN.h} style={{ width: SCREEN.w, height: SCREEN.h }}>
               {hud}
             </GlassesHost>

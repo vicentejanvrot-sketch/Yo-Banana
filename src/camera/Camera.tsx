@@ -222,9 +222,6 @@ export function CameraLayer({ slot }: { slot: CamSlot }) {
       <View style={{ alignItems: 'flex-end' }}>
       <View style={{ width: w + edge * 4, height: h + edge * 4, borderWidth: edge, borderColor: state.recording ? C.alert : C.rule, overflow: 'hidden', backgroundColor: '#000' }}>
         <LiveView width={w} height={h} edge={edge} />
-        {/* Full: darker bands behind the clock and the bottom row, so the text stays readable over the picture. */}
-        {full ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 300, backgroundColor: 'rgba(0,0,0,0.35)' }} /> : null}
-        {full ? <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 330, backgroundColor: 'rgba(0,0,0,0.35)' }} /> : null}
         {white ? <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: '#fff', opacity: 0.8 }} /> : null}
         {state.recording ? (
           <View style={{ position: 'absolute', top: tag.top, [full ? 'right' : 'left']: tag.side, flexDirection: 'row', alignItems: 'center' }}>
@@ -273,15 +270,16 @@ function LiveView({ width, height, edge = 1.5 }: { width: number; height: number
   // Turned with the phone: the picture is rotated so it stays upright whichever
   // way the phone is held. Held upright, the picture is tall, so it shows
   // full height with clear (black) space either side.
+  // Only a transform changes when the phone turns: resizing the camera view
+  // while it runs can freeze the picture.
   const side = turn === 90 || turn === 270;
-  const vw = side ? height : width;
-  const vh = side ? Math.round((height * height) / width) : height;
+  const fitScale = side ? height / width : 1;
   return (
     <View style={{ width, height, margin: edge, overflow: 'hidden', backgroundColor: '#000' }}>
-      <View style={{ position: 'absolute', left: (width - vw) / 2, top: (height - vh) / 2, width: vw, height: vh, transform: turn ? [{ rotate: `${turn}deg` }] : [] }}>
+      <View style={{ width, height, transform: turn ? [{ rotate: `${turn}deg` }, { scale: fitScale }] : [] }}>
         <CameraView
           ref={cam.viewRef}
-          style={{ width: vw, height: vh }}
+          style={{ width, height }}
           facing="back"
           mode={cam.state.mode}
           ratio="16:9"
