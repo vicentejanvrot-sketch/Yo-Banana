@@ -50,6 +50,8 @@ type Ctx = {
   register: (p: Player | null) => void;
   /** A tap on the phone's copy of the glasses, passed into the video box (0–1 across and down). */
   tap: (fx: number, fy: number) => void;
+  /** Scrolls the page in the box, by a share of its height (positive = further down). */
+  scroll: (fy: number) => void;
 };
 
 const IDLE: YtState = { mode: 'idle', results: [], index: 0, big: false, nonce: 0 };
@@ -129,6 +131,9 @@ export function YouTubeProvider({ children }: { children: React.ReactNode }) {
         if (s.mode === 'video' && r && !s.url) show({ url: ytWatchUrl(r.id) });
       },
       register(p) { player.current = p; },
+      scroll(fy) {
+        player.current?.run(`window.scrollBy(0, ${Math.round(fy * 1000) / 1000}*innerHeight);true;`);
+      },
       tap(fx, fy) {
         const x = Math.max(0, Math.min(1, fx)), y = Math.max(0, Math.min(1, fy));
         player.current?.run(`(function(){var e=document.elementFromPoint(${x}*innerWidth,${y}*innerHeight);if(!e)return;var a=e.closest('a,button,[role=button]')||e;a.click();var v=document.querySelector('video');if(v&&e.closest('video,.html5-video-player,#player')){if(v.paused){var p=v.play();if(p&&p.catch)p.catch(function(){})}else v.pause();}})();true;`);
