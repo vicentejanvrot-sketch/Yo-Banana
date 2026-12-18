@@ -68,12 +68,17 @@ export function PhoneRemote({ screenTitle, side, onKey }: { screenTitle: string;
     );
   }
   if (mirrorSupported) {
+    const fullW = Math.min(win.height - 40, (win.width - 20) * 16 / 9);
+    const fullH = fullW * 9 / 16;
     return (
       <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: C.bg }}>
-        <ScrollView scrollEnabled={!dragging} contentContainerStyle={{ flexGrow: 1, justifyContent: keys ? 'flex-start' : 'center', paddingTop: keys ? 60 : 0, paddingBottom: 40 }}>
-          <View style={{ width: win.width, aspectRatio: 16 / 9, alignSelf: 'center', borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.rule }}>
-            <GlassesMirror style={{ flex: 1 }} />
-            <DragPad turn={0} onDragging={setDragging} />
+        <ScrollView scrollEnabled={!dragging} contentContainerStyle={{ paddingBottom: 60 }}>
+          {/* Upright phone: the copy fills the first screen, turned sideways like landscape. Scroll down for the rest. */}
+          <View style={{ width: win.width, height: win.height }}>
+            <View style={{ position: 'absolute', left: (win.width - fullW) / 2, top: (win.height - fullH) / 2, width: fullW, height: fullH, borderWidth: 1, borderColor: C.rule, transform: [{ rotate: '90deg' }] }}>
+              <GlassesMirror style={{ flex: 1 }} />
+              <DragPad turn={90} onDragging={setDragging} />
+            </View>
           </View>
           <HText style={{ color: C.muted, fontSize: 13, textAlign: 'center', marginTop: 8, marginHorizontal: 16 }}>{t.remoteDragHint}</HText>
           <ScreenAdjust label={t.remoteAdjust} />
