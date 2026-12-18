@@ -403,11 +403,19 @@ function WindowCopy({ width: boxW, maxHeight, onDragging, bare, turn = 0 }: { wi
   const pl = id ? placeOf(id) : null;
   const baseW = pl ? rect.w / pl.scale : rect.w, baseH = pl ? rect.h / pl.scale : rect.h;
   const maxS = pl ? Math.min(1.8, SCREEN.w / baseW, SCREEN.h / baseH) : 1;
-  const k = pl
-    ? Math.min(boxW / (baseW * maxS * canvas.scale), maxHeight / (baseH * maxS * canvas.scale))
-    : boxW / sw;
-  const width = Math.min(boxW, sw * k); // the window's width on the phone
-  const height = Math.max(80, Math.min(maxHeight, sh * k));
+  // The camera fills the whole box instead: its picture is cut to the box's shape
+  // (tall on an upright phone), like the phone's own camera.
+  const camFill = id === 'camera';
+  const picH = sw * 9 / 16; // the camera picture, without the hint under it
+  const k = camFill
+    ? Math.max(boxW / sw, maxHeight / picH)
+    : pl
+      ? Math.min(boxW / (baseW * maxS * canvas.scale), maxHeight / (baseH * maxS * canvas.scale))
+      : boxW / sw;
+  const width = camFill ? boxW : Math.min(boxW, sw * k); // the window's width on the phone
+  const height = camFill ? maxHeight : Math.max(80, Math.min(maxHeight, sh * k));
+  const cropX = camFill ? Math.max(0, (sw * k - boxW) / 2) : 0;
+  const cropY = camFill ? Math.max(0, (picH * k - maxHeight) / 2) : 0;
 
   // A YouTube window opens as tall as this box, so the page fills the phone without
   // stretching it by hand (it gets narrower and taller on the glasses too).
@@ -566,11 +574,11 @@ function WindowCopy({ width: boxW, maxHeight, onDragging, bare, turn = 0 }: { wi
   return (
     <View style={{ width: boxW, alignItems: 'center' }}>
     <View style={{ width, height, overflow: 'hidden', borderWidth: bare ? 0 : 1, borderColor: id ? C.accent : C.rule, backgroundColor: '#000' }} {...pan.panHandlers}>
-      <View pointerEvents="none" style={{ position: 'absolute', left: -sx * k, top: -sy * k, width: SCREEN.w * k, height: SCREEN.h * k }}>
+      <View pointerEvents="none" style={{ position: 'absolute', left: -sx * k - cropX, top: -sy * k - cropY, width: SCREEN.w * k, height: SCREEN.h * k }}>
         <GlassesMirror style={{ flex: 1 }} />
       </View>
-      {id ? <View pointerEvents="none" style={{ position: 'absolute', bottom: 0, left: width / 2 - 30, width: 60, height: handleOn ? 8 : 6, backgroundColor: C.accent }} /> : null}
-      {id ? ([['left', 'top'], ['right', 'top'], ['left', 'bottom'], ['right', 'bottom']] as const).map(([hx, vy]) => (
+      {id && !camFill ? <View pointerEvents="none" style={{ position: 'absolute', bottom: 0, left: width / 2 - 30, width: 60, height: handleOn ? 8 : 6, backgroundColor: C.accent }} /> : null}
+      {id && !camFill ? ([['left', 'top'], ['right', 'top'], ['left', 'bottom'], ['right', 'bottom']] as const).map(([hx, vy]) => (
         <View key={hx + vy} pointerEvents="none" style={{ position: 'absolute', [hx]: 0, [vy]: 0, width: 18, height: 18, borderColor: C.accent, opacity: 0.8,
           [hx === 'left' ? 'borderLeftWidth' : 'borderRightWidth']: 3, [vy === 'top' ? 'borderTopWidth' : 'borderBottomWidth']: 3 }} />
       )) : null}
