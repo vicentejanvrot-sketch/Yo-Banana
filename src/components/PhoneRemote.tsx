@@ -44,6 +44,7 @@ export function PhoneRemote({ screenTitle, side, onKey }: { screenTitle: string;
   const [box, setBox] = React.useState<{ width: number; height: number } | null>(null);
   const [headH, setHeadH] = React.useState(120);
   const turn = useDeviceTurn();
+  const [dragging, setDragging] = React.useState(false);
   const measure = (e: { nativeEvent: { layout: { width: number; height: number } } }) => {
     const { width, height } = e.nativeEvent.layout;
     if (width > 0 && height > 0 && (!box || Math.abs(box.width - width) > 1 || Math.abs(box.height - height) > 1)) setBox({ width, height });
@@ -51,7 +52,6 @@ export function PhoneRemote({ screenTitle, side, onKey }: { screenTitle: string;
   const rootStyle = { position: 'absolute' as const, left: 0, top: 0, right: 0, bottom: 0, backgroundColor: C.bg };
   if (mirrorSupported && !box) return <View style={rootStyle} onLayout={measure} />;
   const phone = box ?? { width: Math.min(win.width, win.height), height: Math.max(win.width, win.height) };
-  const [dragging, setDragging] = React.useState(false);
   const buttons = (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
       <Key label={t.remotePhoto} primary onPress={() => onKey('photo')} />
