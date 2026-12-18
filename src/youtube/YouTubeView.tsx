@@ -39,9 +39,12 @@ function pageScript(opts: { pickFirst: boolean; hideBar: boolean }) {
 
 /** The video box: small in the corner, or big in the middle ("bigger" / "smaller"). */
 /** width: a fixed width (split screen); otherwise small in the corner or big after "bigger". */
+import { useWindowExtra } from '../components/Movable';
+
 export function YouTubeBox({ width }: { width?: number } = {}) {
   const yt = useYouTube();
   const { t } = useSettings();
+  const extra = useWindowExtra();
   const ref = React.useRef<any>(null);
   React.useEffect(() => {
     if (!yt) return;
@@ -51,7 +54,8 @@ export function YouTubeBox({ width }: { width?: number } = {}) {
   if (!yt) return null;
   const s = yt.state;
   const big = s.big;
-  const w = width ?? (big ? 1280 : 640), h = Math.round(w * 9 / 16);
+  // Taller when stretched from the phone, so a page shows more of itself.
+  const w = width ?? (big ? 1280 : 640), h = Math.round(w * 9 / 16) + (width ? 0 : extra);
   const video = s.mode === 'video' ? s.results[s.index] : undefined;
   const source = video && !s.url
     ? { uri: `https://www.youtube.com/embed/${video.id}?${EMBED_Q}`, headers: { Referer: 'https://myfeeds.app/' } }

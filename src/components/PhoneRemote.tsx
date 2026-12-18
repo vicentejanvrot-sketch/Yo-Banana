@@ -3,10 +3,10 @@ import { PanResponder, Platform, Pressable, ScrollView, View, useWindowDimension
 import { Accelerometer } from 'expo-sensors';
 import { SCREEN } from '../theme';
 import { useCanvas, nudgeCanvas, scaleCanvas, resetCanvas } from './Canvas';
-import { windowAt, rectOf, placeOf, setPlace, useWindowsVersion } from './Movable';
+import { windowAt, rectOf, placeOf, setPlace, useWindowsVersion, mainWindow, type Place } from './Movable';
 import { C } from '../theme';
 import { HText } from './Primitives';
-import { VoiceBar } from './Widgets';
+import { VoiceBar, ClockWeather, MicStatus, MapBlock } from './Widgets';
 import { useSettings } from '../settings/Settings';
 import { useCamera } from '../camera/Camera';
 import { useYouTube } from '../youtube/YouTube';
@@ -68,23 +68,27 @@ export function PhoneRemote({ screenTitle, side, onKey }: { screenTitle: string;
     );
   }
   if (mirrorSupported) {
-    const fullW = Math.min(win.height - 40, (win.width - 20) * 16 / 9);
-    const fullH = fullW * 9 / 16;
+    // Upright phone: its own upright layout. Time and "Say Yo Banana" on top, the
+    // window that's open on the glasses below them, as tall as you stretch it.
+    // Scroll down for the map, screen position and buttons.
+    const headH = 150;
+    const boxW = win.width - 32;
     return (
       <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: C.bg }}>
         <ScrollView scrollEnabled={!dragging} contentContainerStyle={{ paddingBottom: 60 }}>
-          {/* Upright phone: the copy fills the first screen, turned sideways like landscape. Scroll down for the rest. */}
-          <View style={{ width: win.width, height: win.height }}>
-            <View style={{ position: 'absolute', left: (win.width - fullW) / 2, top: (win.height - fullH) / 2, width: fullW, height: fullH, borderWidth: 1, borderColor: C.rule, transform: [{ rotate: '90deg' }] }}>
-              <GlassesMirror style={{ flex: 1 }} />
-              <DragPad turn={90} onDragging={setDragging} />
+          <View style={{ minHeight: win.height }}>
+            <View style={{ height: headH, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingTop: 54, paddingHorizontal: 16 }}>
+              <ClockWeather compact />
+              <View style={{ marginTop: 6 }}><MicStatus /></View>
             </View>
+            <View style={{ marginHorizontal: 16 }}>
+              <WindowCopy width={boxW} maxHeight={win.height - headH - 24} onDragging={setDragging} />
+            </View>
+            <View style={{ marginHorizontal: 24, marginTop: 10 }}><VoiceBar /></View>
           </View>
-          <HText style={{ color: C.muted, fontSize: 13, textAlign: 'center', marginTop: 8, marginHorizontal: 16 }}>{t.remoteDragHint}</HText>
+          <View style={{ marginHorizontal: 16, marginTop: 10 }}><MapBlock /></View>
+          <HText style={{ color: C.muted, fontSize: 13, textAlign: 'center', marginTop: 16, marginHorizontal: 16 }}>{t.remotePortraitHint}</HText>
           <ScreenAdjust label={t.remoteAdjust} />
-          <View style={{ minHeight: 60, justifyContent: 'center', marginHorizontal: 24, marginTop: 10 }}>
-            <VoiceBar />
-          </View>
           <Pressable onPress={() => setKeys(k => !k)} style={{ alignSelf: 'center', paddingVertical: 12, paddingHorizontal: 20 }}>
             <HText mono style={{ color: C.muted, fontSize: 14, letterSpacing: 2 }}>{(keys ? t.remoteHideKeys : t.remoteShowKeys).toUpperCase()}</HText>
           </Pressable>
@@ -145,7 +149,7 @@ function DragPad({ turn, onDragging }: { turn: number; onDragging?: (on: boolean
     return { x: (px * kk - SCREEN.w / 2 - c.dx) / c.scale + SCREEN.w / 2, y: (py * kk - SCREEN.h / 2 - c.dy) / c.scale + SCREEN.h / 2 };
   };
   const toPhone = (x: number, y: number) => ({ x: ((x - SCREEN.w / 2) * canvas.scale + SCREEN.w / 2 + canvas.dx) / k, y: ((y - SCREEN.h / 2) * canvas.scale + SCREEN.h / 2 + canvas.dy) / k });
-  const drag = React.useRef<{ id: string; mode: 'move' | 'size'; right: boolean; bottom: boolean; start: { dx: number; dy: number; scale: number }; rect: { x: number; y: number; w: number; h: number }; pinch?: { dist: number; start: { dx: number; dy: number; scale: number }; rect: { x: number; y: number; w: number; h: number } } } | null>(null);
+  const drag = React.useRef<{ id: string; mode: 'move' | 'size'; right: boolean; bottom: boolean; start: Place; rect: { x: number; y: number; w: number; h: number }; pinch?: { dist: number; start: Place; rect: { x: number; y: number; w: number; h: number } } } | null>(null);
   const [active, setActive] = React.useState<string | null>(null);
 
   const pan = React.useMemo(() => PanResponder.create({
@@ -181,7 +185,7 @@ function DragPad({ turn, onDragging }: { turn: number; onDragging?: (on: boolean
         const f = Math.max(0.2, Math.min(5, dist / p.dist));
         const w = Math.max(80, p.rect.w * f), h = w * (p.rect.h / p.rect.w);
         const scale = p.start.scale * (w / p.rect.w);
-        frame(() => setPlace(d.id, { scale, dx: p.start.dx + (p.rect.w - w) / 2, dy: p.start.dy + (p.rect.h - h) / 2 }, false));
+        frame(() => setPlace(d.id, { ...p.start, scale, dx: p.start.dx + (p.rect.w - w) / 2, dy: p.start.dy + (p.rect.h - h) / 2 }, false));
         return;
       }
       if (d.pinch) return; // one finger lifted after a pinch: wait for the other
@@ -202,7 +206,7 @@ function DragPad({ turn, onDragging }: { turn: number; onDragging?: (on: boolean
       const scale = d.start.scale * (w / r.w);
       const left = d.right ? r.x : r.x + r.w - w;
       const top = d.bottom ? r.y : r.y + r.h - h;
-      frame(() => setPlace(d.id, { scale, dx: d.start.dx + (left - r.x), dy: d.start.dy + (top - r.y) }, false));
+      frame(() => setPlace(d.id, { ...d.start, scale, dx: d.start.dx + (left - r.x), dy: d.start.dy + (top - r.y) }, false));
     },
     onPanResponderRelease: (_e, gs) => {
       const g = pendingFrame; pendingFrame = null; g?.();
@@ -212,7 +216,7 @@ function DragPad({ turn, onDragging }: { turn: number; onDragging?: (on: boolean
       if (d && !d.pinch && Math.abs(gs.dx) < 6 && Math.abs(gs.dy) < 6 && d.id.startsWith('youtube') && grabbed.current) {
         setPlace(d.id, d.start, false);
         const r = d.rect, border = 3 * (r.w / (r.w / d.start.scale)) ;
-        const vw = r.w - border * 2, vh = (vw * 9) / 16;
+        const vw = r.w - border * 2, vh = (vw * 9) / 16 + (d.start.extra ?? 0) * d.start.scale;
         const fy = (grabbed.current.y - r.y - border) / vh;
         if (fy <= 1) ytRef.current?.tap((grabbed.current.x - r.x - border) / vw, fy);
         drag.current = null;
@@ -285,4 +289,111 @@ function useDeviceTurn() {
     return () => { sub?.remove(); };
   }, []);
   return turn;
+}
+
+/**
+ * The window that's open on the glasses (the biggest one), shown upright on the
+ * phone. Swipe inside to scroll the page, tap to press, drag the bar at the
+ * bottom to make the window taller (on the glasses too), pinch to resize.
+ * With no window open it shows the whole glasses view.
+ */
+function WindowCopy({ width, maxHeight, onDragging }: { width: number; maxHeight: number; onDragging: (on: boolean) => void }) {
+  useWindowsVersion();
+  const canvas = useCanvas();
+  const yt = useYouTube();
+  const id = mainWindow();
+  const rect = (id && rectOf(id)) || { x: 0, y: 0, w: SCREEN.w, h: SCREEN.h };
+  // Where the window is on the glasses picture (after "move screen" / "screen smaller").
+  const sx = (rect.x - SCREEN.w / 2) * canvas.scale + SCREEN.w / 2 + canvas.dx;
+  const sy = (rect.y - SCREEN.h / 2) * canvas.scale + SCREEN.h / 2 + canvas.dy;
+  const sw = rect.w * canvas.scale, sh = rect.h * canvas.scale;
+  const k = width / sw; // phone points per glasses pixel
+  const height = Math.max(80, Math.min(maxHeight, sh * k));
+
+  const live = React.useRef({ id, rect, k, yt, canvas, onDragging });
+  live.current = { id, rect, k, yt, canvas, onDragging };
+  const g = React.useRef<{ mode: 'page' | 'height'; start: ReturnType<typeof placeOf>; rect: typeof rect; lastDy: number; x: number; y: number; pinch?: { dist: number; start: ReturnType<typeof placeOf>; rect: typeof rect } } | null>(null);
+  const [handleOn, setHandleOn] = React.useState(false);
+
+  const pan = React.useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderTerminationRequest: () => false,
+    onShouldBlockNativeResponder: () => true,
+    onPanResponderGrant: (e) => {
+      const L = live.current;
+      const y = e.nativeEvent.locationY, x = e.nativeEvent.locationX;
+      const boxH = Math.min(maxHeight, L.rect.h * L.canvas.scale * L.k);
+      const mode = L.id && y > boxH - 44 ? 'height' : 'page';
+      g.current = { mode, start: L.id ? placeOf(L.id) : { dx: 0, dy: 0, scale: 1 }, rect: L.rect, lastDy: 0, x, y };
+      if (mode === 'height') setHandleOn(true);
+      L.onDragging(true);
+    },
+    onPanResponderMove: (e, gs) => {
+      const L = live.current, d = g.current;
+      if (!d || !L.id) return;
+      const id = L.id;
+      const touches = e.nativeEvent.touches;
+      if (touches && touches.length >= 2) {
+        const dist = Math.hypot(touches[0].pageX - touches[1].pageX, touches[0].pageY - touches[1].pageY);
+        if (!d.pinch) { d.pinch = { dist: Math.max(dist, 1), start: placeOf(id), rect: rectOf(id) ?? d.rect }; return; }
+        const p = d.pinch, f = Math.max(0.2, Math.min(5, dist / p.dist));
+        const w = p.rect.w * f, h = p.rect.h * f;
+        frame(() => setPlace(id, { ...p.start, scale: p.start.scale * f, dx: p.start.dx + (p.rect.w - w) / 2, dy: p.start.dy + (p.rect.h - h) / 2 }, false));
+        return;
+      }
+      if (d.pinch) return;
+      // Phone points to unscaled window pixels.
+      const toBase = 1 / (L.k * L.canvas.scale * d.start.scale);
+      if (d.mode === 'height') {
+        if (id.startsWith('youtube')) {
+          frame(() => setPlace(id, { ...d.start, extra: (d.start.extra ?? 0) + gs.dy * toBase }, false));
+        } else {
+          const f = Math.max(0.2, (d.rect.h + gs.dy / (L.k * L.canvas.scale)) / d.rect.h);
+          frame(() => setPlace(id, { ...d.start, scale: d.start.scale * f }, false));
+        }
+        return;
+      }
+      // Swipe inside: scroll the page in the YouTube box (finger up = further down the page).
+      if (id.startsWith('youtube') && L.yt) {
+        const step = gs.dy - d.lastDy;
+        if (Math.abs(step) > 4) {
+          d.lastDy = gs.dy;
+          L.yt.scroll(-step / Math.max(1, Math.min(maxHeight, d.rect.h * L.canvas.scale * L.k)));
+        }
+      }
+    },
+    onPanResponderRelease: (_e, gs) => {
+      const L = live.current, d = g.current;
+      const pf = pendingFrame; pendingFrame = null; pf?.();
+      g.current = null;
+      setHandleOn(false);
+      L.onDragging(false);
+      if (!d || !L.id) return;
+      const id = L.id;
+      if (d.mode === 'page' && !d.pinch && Math.abs(gs.dx) < 6 && Math.abs(gs.dy) < 6 && id.startsWith('youtube') && L.yt) {
+        // A tap: press whatever is there in the page.
+        const s = d.start.scale, r = d.rect;
+        const baseW = r.w / s, vw = baseW - 6, vh = vw * 9 / 16 + (d.start.extra ?? 0);
+        const fx = d.x / width, fy = d.y / (r.h * L.canvas.scale * L.k);
+        L.yt.tap((fx * baseW - 3) / vw, (fy * (r.h / s) - 3) / vh);
+        return;
+      }
+      setPlace(id, placeOf(id));
+    },
+    onPanResponderTerminate: () => {
+      const L = live.current;
+      g.current = null; setHandleOn(false); L.onDragging(false);
+      if (L.id) setPlace(L.id, placeOf(L.id));
+    },
+  }), [width, maxHeight]);
+
+  return (
+    <View style={{ width, height, overflow: 'hidden', borderWidth: 1, borderColor: id ? C.accent : C.rule, backgroundColor: '#000' }} {...pan.panHandlers}>
+      <View pointerEvents="none" style={{ position: 'absolute', left: -sx * k, top: -sy * k, width: SCREEN.w * k, height: SCREEN.h * k }}>
+        <GlassesMirror style={{ flex: 1 }} />
+      </View>
+      {id ? <View pointerEvents="none" style={{ position: 'absolute', bottom: 0, left: width / 2 - 30, width: 60, height: handleOn ? 8 : 6, backgroundColor: C.accent }} /> : null}
+    </View>
+  );
 }
