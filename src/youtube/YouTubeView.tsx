@@ -34,6 +34,15 @@ function pageScript(opts: { pickFirst: boolean; hideBar: boolean }) {
     ${opts.pickFirst ? `var a=document.querySelector('ytm-video-with-context-renderer a[href*="/watch?v="],ytm-compact-video-renderer a[href*="/watch?v="],a[href^="/watch?v="]');if(a&&!window.__ybPicked){window.__ybPicked=1;location.href=a.href;}` : ''}
     if(tries>40)clearInterval(t);
   },500);
+  // YouTube's page starts videos muted ("tap to unmute"). Turn the sound on for
+  // every video that plays, including ones picked from the page later.
+  setInterval(function(){
+    document.querySelectorAll('video').forEach(function(v){
+      if(!v.paused&&(v.muted||v.volume===0)&&!v.__ybUserMuted){v.muted=false;if(v.volume===0)v.volume=1;}
+    });
+    var b=document.querySelector('.ytp-unmute,.ytmVideoInfoUnmuteButton,ytm-player-unmute-button button,.ytp-muted-autoplay-overlay,button[aria-label*="nmute"]');
+    if(b&&b.offsetParent!==null)b.click();
+  },700);
 })();true;`;
 }
 
