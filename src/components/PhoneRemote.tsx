@@ -71,15 +71,15 @@ export function PhoneRemote({ screenTitle, side, onKey }: { screenTitle: string;
     // Upright phone: its own upright layout. Time and "Say Yo Banana" on top, the
     // window that's open on the glasses below them, as tall as you stretch it.
     // Scroll down for the map, screen position and buttons.
-    const headH = 150;
+    const headH = 112;
     const boxW = win.width - 32;
     return (
       <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: C.bg }}>
         <ScrollView scrollEnabled={!dragging} contentContainerStyle={{ paddingBottom: 60 }}>
           <View style={{ minHeight: win.height }}>
-            <View style={{ height: headH, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingTop: 54, paddingHorizontal: 16 }}>
-              <ClockWeather compact />
-              <View style={{ marginTop: 6 }}><MicStatus /></View>
+            <View style={{ height: headH, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingTop: 50, paddingHorizontal: 16 }}>
+              <ClockWeather fontSize={15} />
+              <View style={{ marginTop: 3 }}><MicStatus fontSize={11} /></View>
             </View>
             <View style={{ marginHorizontal: 16 }}>
               <WindowCopy width={boxW} maxHeight={win.height - headH - 24} onDragging={setDragging} />
@@ -309,6 +309,23 @@ function WindowCopy({ width, maxHeight, onDragging }: { width: number; maxHeight
   const sw = rect.w * canvas.scale, sh = rect.h * canvas.scale;
   const k = width / sw; // phone points per glasses pixel
   const height = Math.max(80, Math.min(maxHeight, sh * k));
+
+  // A YouTube window opens as tall as this box, so the page fills the phone without
+  // stretching it by hand (it gets narrower and taller on the glasses too).
+  const sized = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (!id || !id.startsWith('youtube') || yt?.state.mode !== 'browse' || sized.current === id) return;
+    const r = rectOf(id);
+    if (!r) return;
+    sized.current = id;
+    const p = placeOf(id);
+    const want = maxHeight / width; // height per width that fills the box
+    const baseW = r.w / p.scale, plain = r.h / p.scale - (p.extra ?? 0);
+    if (plain + (p.extra ?? 0) >= want * baseW - 2) return; // already tall enough
+    const extra = Math.max(0, want * baseW - plain);
+    const scale = Math.max(0.5, Math.min(p.scale, (SCREEN.h - 20) / (want * baseW)));
+    setPlace(id, { ...p, scale, extra });
+  }, [id, maxHeight, width, yt?.state.mode]);
 
   const live = React.useRef({ id, rect, k, yt, canvas, onDragging });
   live.current = { id, rect, k, yt, canvas, onDragging };
