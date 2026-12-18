@@ -80,7 +80,7 @@ export function PhoneRemote({ screenTitle, side, onKey }: { screenTitle: string;
       return (
         <View style={rootStyle} onLayout={measure}>
           <View style={{ position: 'absolute', left: (phone.width - ww) / 2, top: (phone.height - hh) / 2, width: ww, height: hh, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: `${turn}deg` }] }}>
-            <WindowCopy width={ww} maxHeight={hh} onDragging={setDragging} bare turn={turn} />
+            <WindowCopy width={ww} maxHeight={hh} onDragging={setDragging} bare turn={turn} center={{ x: phone.width / 2, y: phone.height / 2 }} />
           </View>
         </View>
       );
@@ -381,10 +381,22 @@ function useDeviceTurn() {
  * bottom to make the window taller (on the glasses too), pinch to resize.
  * With no window open it shows the whole glasses view.
  */
+/**
+ * Where a finger is inside the window copy. Turned with a sideways phone, the
+ * touch position iOS reports doesn't follow the turn, so work it out from the
+ * finger's place on the screen and the copy's centre instead.
+ */
+function localPoint(t: { locationX: number; locationY: number; pageX: number; pageY: number }, L: { turn: number; center?: { x: number; y: number }; width: number; height: number }) {
+  if (!L.turn || !L.center) return { x: t.locationX, y: t.locationY };
+  const dx = t.pageX - L.center.x, dy = t.pageY - L.center.y;
+  const lx = L.turn === 90 ? dy : -dy, ly = L.turn === 90 ? -dx : dx;
+  return { x: L.width / 2 + lx, y: L.height / 2 + ly };
+}
+
 /** HUD pixels cut off the top of a window shown on the phone (its edge line). */
 const TRIM = 4;
 
-function WindowCopy({ width: boxW, maxHeight, onDragging, bare, turn = 0 }: { width: number; maxHeight: number; onDragging: (on: boolean) => void; bare?: boolean; turn?: number }) {
+function WindowCopy({ width: boxW, maxHeight, onDragging, bare, turn = 0, center }: { width: number; maxHeight: number; onDragging: (on: boolean) => void; bare?: boolean; turn?: number; center?: { x: number; y: number } }) {
   useWindowsVersion();
   const canvas = useCanvas();
   const yt = useYouTube();
@@ -438,8 +450,8 @@ function WindowCopy({ width: boxW, maxHeight, onDragging, bare, turn = 0 }: { wi
 
   const cam = useCamera();
   const camZoomStart = React.useRef(0);
-  const live = React.useRef({ id, rect, k, yt, canvas, onDragging, cam, turn });
-  live.current = { id, rect, k, yt, canvas, onDragging, cam, turn };
+  const live = React.useRef({ id, rect, k, yt, canvas, onDragging, cam, turn, center, width, height });
+  live.current = { id, rect, k, yt, canvas, onDragging, cam, turn, center, width, height };
   const g = React.useRef<{ mode: 'page' | 'height' | 'corner'; right?: boolean; bottom?: boolean; start: ReturnType<typeof placeOf>; rect: typeof rect; lastDy: number; x: number; y: number; pinch?: { dist: number; start: ReturnType<typeof placeOf>; rect: typeof rect } } | null>(null);
   const [handleOn, setHandleOn] = React.useState(false);
 
@@ -450,7 +462,7 @@ function WindowCopy({ width: boxW, maxHeight, onDragging, bare, turn = 0 }: { wi
     onShouldBlockNativeResponder: () => true,
     onPanResponderGrant: (e) => {
       const L = live.current;
-      const y = e.nativeEvent.locationY, x = e.nativeEvent.locationX;
+      const { x, y } = localPoint(e.nativeEvent, L);
       const boxH = Math.min(maxHeight, L.rect.h * L.canvas.scale * L.k);
       // A corner (about 48 points of it) resizes the window; the bottom bar makes it taller.
       const C_ = 48;
@@ -475,7 +487,8 @@ function WindowCopy({ width: boxW, maxHeight, onDragging, bare, turn = 0 }: { wi
           // Zoom in around the point between the fingers (when not zoomed in already).
           if ((start.zoom ?? 1) <= 1.02) {
             const boxH = Math.max(1, Math.min(maxHeight, d.rect.h * L.canvas.scale * L.k));
-            const mx = (touches[0].locationX + touches[1].locationX) / 2, my = (touches[0].locationY + touches[1].locationY) / 2;
+            const p0 = localPoint(touches[0], L), p1 = localPoint(touches[1], L);
+            const mx = (p0.x + p1.x) / 2, my = (p0.y + p1.y) / 2;
             start.zox = Math.max(0, Math.min(1, mx / width));
             start.zoy = Math.max(0, Math.min(1, (my / boxH) * (boxH / Math.max(1, d.rect.h * L.canvas.scale * L.k))));
           }
