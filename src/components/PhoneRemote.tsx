@@ -217,7 +217,8 @@ function DragPad({ turn, onDragging }: { turn: number; onDragging?: (on: boolean
       const grab = Math.max(90, Math.min(rect.w, rect.h) / 6);
       const top = y < rect.y + grab, bottom = y > rect.y + rect.h - grab;
       const left = x < rect.x + grab, right = x > rect.x + rect.w - grab;
-      const corner = (top || bottom) && (left || right);
+      // Small things (the time, "Say Yo Banana") only move; a corner of a real window resizes it.
+      const corner = Math.min(rect.w, rect.h) >= 200 && (top || bottom) && (left || right);
       drag.current = { id, mode: corner ? 'size' : 'move', right, bottom, start: placeOf(id), rect };
       setActive(id);
       onDragRef.current?.(true);
@@ -423,7 +424,7 @@ function WindowCopy({ width, maxHeight, onDragging, bare, turn = 0 }: { width: n
   const camZoomStart = React.useRef(0);
   const live = React.useRef({ id, rect, k, yt, canvas, onDragging, cam, turn });
   live.current = { id, rect, k, yt, canvas, onDragging, cam, turn };
-  const g = React.useRef<{ mode: 'page' | 'height'; start: ReturnType<typeof placeOf>; rect: typeof rect; lastDy: number; x: number; y: number; pinch?: { dist: number; start: ReturnType<typeof placeOf>; rect: typeof rect } } | null>(null);
+  const g = React.useRef<{ mode: 'page' | 'height' | 'corner'; right?: boolean; bottom?: boolean; start: ReturnType<typeof placeOf>; rect: typeof rect; lastDy: number; x: number; y: number; pinch?: { dist: number; start: ReturnType<typeof placeOf>; rect: typeof rect } } | null>(null);
   const [handleOn, setHandleOn] = React.useState(false);
 
   const pan = React.useMemo(() => PanResponder.create({
@@ -435,8 +436,12 @@ function WindowCopy({ width, maxHeight, onDragging, bare, turn = 0 }: { width: n
       const L = live.current;
       const y = e.nativeEvent.locationY, x = e.nativeEvent.locationX;
       const boxH = Math.min(maxHeight, L.rect.h * L.canvas.scale * L.k);
-      const mode = L.id && y > boxH - 44 ? 'height' : 'page';
-      g.current = { mode, start: L.id ? placeOf(L.id) : { dx: 0, dy: 0, scale: 1 }, rect: L.rect, lastDy: 0, x, y };
+      // A corner (about 48 points of it) resizes the window; the bottom bar makes it taller.
+      const C_ = 48;
+      const right = x > width - C_, left = x < C_, bottom = y > boxH - C_, top = y < C_;
+      const corner = !!L.id && (left || right) && (top || bottom);
+      const mode = corner ? 'corner' : L.id && y > boxH - 44 ? 'height' : 'page';
+      g.current = { mode, right, bottom, start: L.id ? placeOf(L.id) : { dx: 0, dy: 0, scale: 1 }, rect: L.rect, lastDy: 0, x, y };
       if (mode === 'height') setHandleOn(true);
       L.onDragging(true);
     },
@@ -480,6 +485,16 @@ function WindowCopy({ width, maxHeight, onDragging, bare, turn = 0 }: { width: n
       }
       // Phone points to unscaled window pixels.
       const toBase = 1 / (L.k * L.canvas.scale * d.start.scale);
+      if (d.mode === 'corner') {
+        // Phone points to glasses pixels; the opposite corner stays put.
+        const r = d.rect, toHud = 1 / (L.k * L.canvas.scale);
+        const growX = (d.right ? gs.dx : -gs.dx) * toHud, growY = (d.bottom ? gs.dy : -gs.dy) * toHud;
+        const w = Math.max(160, r.w + Math.max(growX, growY * (r.w / r.h)));
+        const h = w * (r.h / r.w);
+        const left = d.right ? r.x : r.x + r.w - w, top = d.bottom ? r.y : r.y + r.h - h;
+        frame(() => setPlace(id, { ...d.start, scale: d.start.scale * (w / r.w), dx: d.start.dx + (left - r.x), dy: d.start.dy + (top - r.y) }, false));
+        return;
+      }
       if (d.mode === 'height') {
         if (id.startsWith('youtube')) {
           frame(() => setPlace(id, { ...d.start, extra: (d.start.extra ?? 0) + gs.dy * toBase }, false));
@@ -546,6 +561,10 @@ function WindowCopy({ width, maxHeight, onDragging, bare, turn = 0 }: { width: n
         <GlassesMirror style={{ flex: 1 }} />
       </View>
       {id ? <View pointerEvents="none" style={{ position: 'absolute', bottom: 0, left: width / 2 - 30, width: 60, height: handleOn ? 8 : 6, backgroundColor: C.accent }} /> : null}
+      {id ? ([['left', 'top'], ['right', 'top'], ['left', 'bottom'], ['right', 'bottom']] as const).map(([hx, vy]) => (
+        <View key={hx + vy} pointerEvents="none" style={{ position: 'absolute', [hx]: 0, [vy]: 0, width: 18, height: 18, borderColor: C.accent, opacity: 0.8,
+          [hx === 'left' ? 'borderLeftWidth' : 'borderRightWidth']: 3, [vy === 'top' ? 'borderTopWidth' : 'borderBottomWidth']: 3 }} />
+      )) : null}
     </View>
   );
 }
