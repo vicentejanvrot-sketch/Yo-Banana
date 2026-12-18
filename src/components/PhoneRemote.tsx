@@ -10,7 +10,8 @@ import { VoiceBar, ClockWeather, MicStatus, MapBlock } from './Widgets';
 import { useSettings } from '../settings/Settings';
 import { useCamera } from '../camera/Camera';
 import { useYouTube } from '../youtube/YouTube';
-import { toggleMapBig, getMapBig } from './mapView';
+import { useLive } from '../live/LiveData';
+import { toggleMapBig, getMapBig, getMapView, setMapZoom, setMapPan, recenterMap, metresPerPixel, useMapView } from './mapView';
 import { GlassesMirror, mirrorSupported } from '../../modules/glasses-display';
 
 /**
@@ -100,7 +101,7 @@ export function PhoneRemote({ screenTitle, side, onKey }: { screenTitle: string;
               <View pointerEvents="none" style={{ position: 'absolute', left: 12, right: 12, bottom: 12 }}><VoiceBar /></View>
             </View>
           </View>
-          <View style={{ marginHorizontal: 16, marginTop: 14 }}><MapBlock window={false} width={mapW} height={mapH} /></View>
+          <View style={{ marginHorizontal: 16, marginTop: 14 }}><MapTouch width={mapW} height={mapH} onDragging={setDragging} /></View>
           <HText style={{ color: C.muted, fontSize: 13, textAlign: 'center', marginTop: 16, marginHorizontal: 16 }}>{t.remotePortraitHint}</HText>
           <ScreenAdjust label={t.remoteAdjust} />
           <Pressable onPress={() => setKeys(k => !k)} style={{ alignSelf: 'center', paddingVertical: 12, paddingHorizontal: 20 }}>
@@ -459,6 +460,74 @@ function WindowCopy({ width, maxHeight, onDragging, bare }: { width: number; max
         <GlassesMirror style={{ flex: 1 }} />
       </View>
       {id ? <View pointerEvents="none" style={{ position: 'absolute', bottom: 0, left: width / 2 - 30, width: 60, height: handleOn ? 8 : 6, backgroundColor: C.accent }} /> : null}
+    </View>
+  );
+}
+
+/**
+ * The phone's map. Pinch to zoom in and out, drag with one finger to look around,
+ * double-tap (or press Re-centre) to come back to where you are. The map on the
+ * glasses follows.
+ */
+function MapTouch({ width, height, onDragging }: { width: number; height: number; onDragging: (on: boolean) => void }) {
+  const { t } = useSettings();
+  const view = useMapView();
+  const live = useLive();
+  const heading = React.useRef(0);
+  heading.current = live.heading ?? 0;
+  const g = React.useRef<{ zoom: number; panE: number; panN: number; dist?: number; pinchZoom?: number; moved: boolean } | null>(null);
+  const lastTap = React.useRef(0);
+  const pan = React.useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderTerminationRequest: () => false,
+    onShouldBlockNativeResponder: () => true,
+    onPanResponderGrant: () => {
+      const v = getMapView();
+      g.current = { zoom: v.zoom, panE: v.panE, panN: v.panN, moved: false };
+      onDragging(true);
+    },
+    onPanResponderMove: (e, gs) => {
+      const d = g.current;
+      if (!d) return;
+      const touches = e.nativeEvent.touches;
+      if (touches && touches.length >= 2) {
+        const dist = Math.hypot(touches[0].pageX - touches[1].pageX, touches[0].pageY - touches[1].pageY);
+        if (!d.dist) { d.dist = Math.max(dist, 1); d.pinchZoom = getMapView().zoom; d.moved = true; return; }
+        const f = dist / d.dist;
+        frame(() => setMapZoom((d.pinchZoom ?? 0) + Math.log2(Math.max(0.05, f))));
+        return;
+      }
+      if (d.dist) return; // one finger lifted after a pinch
+      if (Math.abs(gs.dx) + Math.abs(gs.dy) > 6) d.moved = true;
+      // The map is turned so the way you face is up: turn the finger's movement into east/north.
+      const th = (heading.current * Math.PI) / 180;
+      const m = metresPerPixel(getMapView().zoom);
+      const east = gs.dx * Math.cos(th) - gs.dy * Math.sin(th);
+      const north = -gs.dx * Math.sin(th) - gs.dy * Math.cos(th);
+      frame(() => setMapPan(d.panE - east * m, d.panN - north * m));
+    },
+    onPanResponderRelease: () => {
+      const d = g.current;
+      const pf = pendingFrame; pendingFrame = null; pf?.();
+      g.current = null;
+      onDragging(false);
+      if (d && !d.moved) {
+        const now = Date.now();
+        if (now - lastTap.current < 350) { recenterMap(); lastTap.current = 0; } else lastTap.current = now;
+      }
+    },
+    onPanResponderTerminate: () => { g.current = null; onDragging(false); },
+  }), [onDragging]);
+  const panned = Math.hypot(view.panE, view.panN) > 1;
+  return (
+    <View>
+      <View {...pan.panHandlers}><MapBlock window={false} width={width} height={height} /></View>
+      {panned ? (
+        <Pressable onPress={recenterMap} style={{ position: 'absolute', right: 14, top: 14, paddingVertical: 8, paddingHorizontal: 12, backgroundColor: C.accent }}>
+          <HText mono style={{ color: C.bg, fontSize: 13, letterSpacing: 1.5 }}>{t.remoteMapCenter.toUpperCase()}</HText>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
